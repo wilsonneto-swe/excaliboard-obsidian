@@ -278,7 +278,11 @@ function combine(older: BoardChanges | undefined, newer: BoardChanges): BoardCha
   };
 }
 
-/** KEEP: what is still refused of `pending` once `written` is stored: what it didn't write. */
+/**
+ * KEEP: what is still refused of `pending` once `written` is stored: what it didn't write. A whole record refused (a
+ * board added) waits for a save of its drawing with the fields written since, as the store had no record to take
+ * them.
+ */
 function without(pending: BoardChanges | undefined, written: BoardChanges): BoardChanges | undefined {
   if (!pending) return undefined;
   let { info, fields } = pending;
@@ -287,7 +291,7 @@ function without(pending: BoardChanges | undefined, written: BoardChanges): Boar
     else if (fields) {
       fields = fields.filter((field) => !written.fields?.includes(field));
       if (!fields.length) info = undefined;
-    } // a whole record refused (a board added) waits for a save of its drawing
+    } else info = mergeInfo(info, written.info, written.fields);
   }
   const view = written.view !== undefined ? undefined : pending.view;
   const left: BoardChanges = {

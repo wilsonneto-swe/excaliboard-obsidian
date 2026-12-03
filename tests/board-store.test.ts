@@ -173,13 +173,16 @@ describe('KEEP: what the browser refused, for the page', () => {
     full.full.value = true;
     expect(await store.put('a', { info: info('a', 'Imported'), text: 'drawing' })).toBe(false);
     full.full.value = false;
-    // A picture alone stores no record without its drawing; the board stays in memory, whole.
+    // A picture or a name alone stores no record without its drawing; the board stays in memory, whole, with them.
     expect(await store.put('a', { info: { ...info('a', 'Imported'), thumbnail: 'pic' }, fields: ['thumbnail'] })).toBe(true);
+    expect(await store.put('a', { info: { ...info('a', 'Renamed'), thumbnail: 'pic' }, fields: ['name'] })).toBe(true);
     expect(await full.boards()).toEqual([]);
     expect(await store.board('a')).toEqual({ text: 'drawing', view: null });
-    expect((await store.boards()).map(({ name }) => name)).toEqual(['Imported']);
-    expect(await store.put('a', { info: { ...info('a', 'Imported'), updated: 7 }, fields: ['updated'], text: 'drawn' })).toBe(true);
-    expect(await full.boards()).toEqual([{ ...info('a', 'Imported'), updated: 7 }]);
+    expect(await store.boards()).toEqual([{ ...info('a', 'Renamed'), thumbnail: 'pic' }]);
+    // The next save of its drawing stores it whole (its record as the page has it: the save's snapshot may be older).
+    const save = { ...info('a', 'Imported'), updated: 7 };
+    expect(await store.put('a', { info: save, fields: ['updated'], text: 'drawn' })).toBe(true);
+    expect(await full.boards()).toEqual([{ ...info('a', 'Renamed'), thumbnail: 'pic', updated: 7 }]);
     expect(await full.board('a')).toEqual({ text: 'drawn', view: null });
   });
 
