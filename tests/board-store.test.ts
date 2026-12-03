@@ -1,0 +1,142 @@
+// Where the web version keeps its boards (web/board-store.ts): IndexedDB (here fake-indexeddb, in memory), the move of
+// the 0.4 web version's one drawing into a board, and the boards kept in memory when the browser keeps nothing.
+import { IDBFactory } from 'fake-indexeddb';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { MIGRATED_NAME, memoryStore, openBrowserStore, type BoardStore } from '../web/board-store';
+import type { BoardInfo } from '../web/boards';
+
+const info = (id: string, name = id): BoardInfo => ({ id, name, created: 1, updated: 2, thumbnail: null });
+const view = { scrollX: 10, scrollY: -20, zoom: 1.5 };
+
+beforeEach(() => {
+  globalThis.indexedDB = new IDBFactory(); // a browser that has never seen the page
+});
+
+async function browserStore(): Promise<BoardStore> {
+  const store = await openBrowserStore();
+  if (!store) throw new Error('IndexedDB did not open');
+  return store;
+}
+
+/** The 0.4 web version's database, as its drawing-store.ts wrote it. */
+function oldDatabase(records: Record<string, unknown>): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('excaliboard', 1);
+    request.onupgradeneeded = () => {
+      const store = request.result.createObjectStore('drawing');
+      for (const [key, value] of Object.entries(records)) store.put(value, key);
+    };
+    request.onsuccess = () => {
+      request.result.close();
+      resolve();
+    };
+    request.onerror = () => reject(request.error ?? new Error('not opened'));
+  });
+}
+
+function storeNames(): Promise<string[]> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('excaliboard');
+    request.onsuccess = () => {
+      const names = [...request.result.objectStoreNames];
+      request.result.close();
+      resolve(names);
+    };
+    request.onerror = () => reject(request.error ?? new Error('not opened'));
+  });
+}
+
+describe.each([
+  ['IndexedDB', browserStore],
+  ['memory', () => Promise.resolve(memoryStore())],
+])('the boards kept in %s', (_where, open) => {
+  it('keeps a board, its drawing and its view, and lists it without its drawing', async () => {
+    const store = await open();
+    expect(await store.boards()).toEqual([]);
+    expect(await store.put('a', { info: info('a', 'Plan'), text: '{"a":1}', view })).toBe(true);
+    expect(await store.put('b', { info: info('b'), text: '{"b":1}' })).toBe(true);
+    expect((await store.boards()).map(({ name }) => name).sort()).toEqual(['Plan', 'b']);
+    expect(await store.board('a')).toEqual({ text: '{"a":1}', view });
+    expect(await store.board('b')).toEqual({ text: '{"b":1}', view: null });
+    expect(await store.board('none')).toBeNull();
+  });
+
+  it('changes only what a write names', async () => {
+    const store = await open();
+    await store.put('a', { info: info('a'), text: 'one', view });
+    await store.put('a', { info: info('a', 'Renamed') });
+    await store.put('a', { view: { ...view, zoom: 2 } });
+    expect(await store.boards()).toEqual([info('a', 'Renamed')]);
+    expect(await store.board('a')).toEqual({ text: 'one', view: { ...view, zoom: 2 } });
+    await store.put('a', { view: null });
+    expect(await store.board('a')).toEqual({ text: 'one', view: null });
+  });
+
+  it('deletes a board with its drawing and view, and keeps the settings', async () => {
+    const store = await open();
+    await store.put('a', { info: info('a'), text: 'one', view });
+    await store.put('b', { info: info('b'), text: 'two' });
+    expect(await store.setSetting('current', 'a')).toBe(true);
+    expect(await store.remove('a')).toBe(true);
+    expect(await store.boards()).toEqual([info('b')]);
+    expect(await store.board('a')).toBeNull();
+    expect(await store.setting('current')).toBe('a');
+    expect(await store.setting('unknown')).toBeUndefined();
+  });
+});
+
+describe('IndexedDB', () => {
+  it('keeps the boards from one visit to the next', async () => {
+    const first = await browserStore();
+    await first.put('a', { info: info('a', 'Plan'), text: 'one', view });
+    await first.setSetting('docked', true);
+    const next = await browserStore();
+    expect(next.lasting).toBe(true);
+    expect(await next.boards()).toEqual([info('a', 'Plan')]);
+    expect(await next.board('a')).toEqual({ text: 'one', view });
+    expect(await next.setting('docked')).toBe(true);
+  });
+
+  it('MIGRATE: turns the 0.4 drawing and its view into the board open, and drops the old store', async () => {
+    await oldDatabase({ text: '{"type":"excalidraw","elements":[]}', view });
+    const store = await browserStore();
+    const boards = await store.boards();
+    expect(boards).toHaveLength(1);
+    const [migrated] = boards as [BoardInfo];
+    expect(migrated.name).toBe(MIGRATED_NAME);
+    expect(migrated.thumbnail).toBeNull();
+    expect(await store.board(migrated.id)).toEqual({ text: '{"type":"excalidraw","elements":[]}', view });
+    expect(await store.setting('current')).toBe(migrated.id);
+    expect((await storeNames()).sort()).toEqual(['boards', 'settings', 'texts', 'views']);
+  });
+
+  it('MIGRATE: makes no board when the 0.4 version kept no drawing', async () => {
+    await oldDatabase({});
+    const store = await browserStore();
+    expect(await store.boards()).toEqual([]);
+    expect(await store.setting('current')).toBeUndefined();
+    expect(await storeNames()).not.toContain('drawing');
+  });
+
+  it('MIGRATE: keeps a drawing kept without a view', async () => {
+    await oldDatabase({ text: 'drawing' });
+    const store = await browserStore();
+    const [migrated] = (await store.boards()) as [BoardInfo];
+    expect(await store.board(migrated.id)).toEqual({ text: 'drawing', view: null });
+  });
+
+  it('is null in a browser without IndexedDB', async () => {
+    Reflect.deleteProperty(globalThis, 'indexedDB');
+    expect(await openBrowserStore()).toBeNull();
+  });
+});
+
+describe('memory', () => {
+  it("says the boards don't last, and refuses writes when full", async () => {
+    const store = memoryStore();
+    expect(store.lasting).toBe(false);
+    store.full.value = true;
+    expect(await store.put('a', { info: info('a'), text: 'one' })).toBe(false);
+    expect(await store.boards()).toEqual([]);
+  });
+});

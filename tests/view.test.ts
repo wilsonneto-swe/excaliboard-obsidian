@@ -107,6 +107,7 @@ class FakeEditor implements EditorHandle {
     this.exports++;
   }
   toast() {}
+  toggleSidebar() {}
   unmount() {
     this.unmounted = true;
   }

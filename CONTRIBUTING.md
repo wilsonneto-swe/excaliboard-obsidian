@@ -92,8 +92,11 @@ and Excalidraw gets touch.
   (`npm run build:web`) it builds the web version instead, with the same fonts, patches and checks.
 - `scripts/third-party-notices.mjs`: writes `THIRD-PARTY-NOTICES.md` from esbuild's metafile and the licence files
   in `node_modules`; what they don't hold (the fonts, for one) is written in the script, with its sources.
-- `web/`: the web version, the plugin's editor in a page of its own. `app.tsx` mounts it; `drawing.ts` and
-  `drawing-store.ts` keep the drawing in progress in the browser; `welcome.excalidraw` is what a first visit opens.
+- `web/`: the web version, the plugin's editor in a page of its own, with boards. `app.tsx` mounts it, a new editor
+  for each board; `boards-model.ts` holds the boards and saves the open one as it changes (with `drawing.ts`),
+  `board-store.ts` keeps them in the browser's IndexedDB (and moves the 0.4 drawing into a board), `boards.ts` has
+  their names and times, and `boards-ui.tsx` and `boards.css` are the panel, the bottom bar's pill and the menu's
+  items, in Excalidraw's own components and colours; `welcome.excalidraw` is what a first visit opens.
   `npm run build:web` builds it into `web/dist` (open `web/dist/index.html`), and `.github/workflows/pages.yml`
   publishes it on GitHub Pages whenever `main` changes. It never touches the plugin's `main.js` or `styles.css`.
 - `stubs/mermaid-to-excalidraw/`: stands in for Excalidraw's Mermaid importer, which Excaliboard leaves out (see

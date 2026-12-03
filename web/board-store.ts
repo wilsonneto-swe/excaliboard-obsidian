@@ -1,0 +1,208 @@
+/**
+ * BOARDS (the web version only): where the boards are kept, in the browser's IndexedDB under this page's address, and
+ * nowhere else: nothing is sent anywhere, and there is no account. (The plugin keeps nothing in the browser: its
+ * drawings are files in the vault.)
+ *  - Four stores: the boards (name, times, picture), their drawings' text, their views (scroll and zoom), and a few
+ *    settings (the board last open, whether the panel is docked). A board's text and view are records of their own,
+ *    so that listing the boards reads no drawing and scrolling writes no drawing.
+ *  - A write counts once its transaction completes; without IndexedDB (some private windows), or with the browser's
+ *    storage full, the writes say so, and the page keeps its boards in memory (memoryStore) until it closes.
+ *  - MIGRATE: the 0.4 web version kept one drawing (the store "drawing", keys "text" and "view"); opening the database
+ *    in its new version turns that drawing into the board "My board", the one open.
+ */
+import type { ViewState } from '../src/editor';
+import { newBoardId, type BoardInfo } from './boards';
+
+/** A board's drawing as it is kept: its text (plain Excalidraw JSON) and its view. */
+export interface KeptBoard {
+  text: string;
+  view: ViewState | null;
+}
+
+/** What one write changes; each part is optional. */
+export interface BoardChanges {
+  info?: BoardInfo;
+  text?: string;
+  view?: ViewState | null;
+}
+
+export interface BoardStore {
+  /** Whether the boards outlast the page: false for the boards kept in memory. */
+  readonly lasting: boolean;
+  boards(): Promise<BoardInfo[]>;
+  board(id: string): Promise<KeptBoard | null>;
+  /** Writes the changes in one go; resolves with whether the browser stored them. */
+  put(id: string, changes: BoardChanges): Promise<boolean>;
+  remove(id: string): Promise<boolean>;
+  setting(key: string): Promise<unknown>;
+  setSetting(key: string, value: unknown): Promise<boolean>;
+}
+
+const DATABASE = 'excaliboard';
+const VERSION = 2;
+const BOARDS = 'boards';
+const TEXTS = 'texts';
+const VIEWS = 'views';
+const SETTINGS = 'settings';
+/** MIGRATE: the 0.4 web version's store, and the name its drawing gets as a board. */
+const OLD_STORE = 'drawing';
+export const MIGRATED_NAME = 'My board';
+
+/** The boards in IndexedDB, or null when this browser has no IndexedDB for this page. */
+export function openBrowserStore(): Promise<BoardStore | null> {
+  return new Promise((resolve) => {
+    let request: IDBOpenDBRequest;
+    try {
+      request = indexedDB.open(DATABASE, VERSION);
+    } catch {
+      resolve(null);
+      return;
+    }
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      for (const name of [BOARDS, TEXTS, VIEWS, SETTINGS])
+        if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
+      if (db.objectStoreNames.contains(OLD_STORE) && request.transaction) migrate(request.transaction);
+    };
+    request.onsuccess = () => resolve(new IndexedBoardStore(request.result));
+    request.onerror = () => resolve(null);
+  });
+}
+
+/** MIGRATE: the old drawing becomes a board, in the transaction that creates the new stores. */
+function migrate(transaction: IDBTransaction): void {
+  const old = transaction.objectStore(OLD_STORE);
+  const text = old.get('text');
+  const view = old.get('view');
+  view.onsuccess = () => {
+    if (typeof text.result === 'string') {
+      const now = Date.now();
+      const id = newBoardId();
+      const info: BoardInfo = { id, name: MIGRATED_NAME, created: now, updated: now, thumbnail: null };
+      transaction.objectStore(BOARDS).put(info, id);
+      transaction.objectStore(TEXTS).put(text.result, id);
+      if (view.result) transaction.objectStore(VIEWS).put(view.result, id);
+      transaction.objectStore(SETTINGS).put(id, 'current');
+    }
+    transaction.db.deleteObjectStore(OLD_STORE);
+  };
+}
+
+class IndexedBoardStore implements BoardStore {
+  readonly lasting = true;
+
+  constructor(private readonly db: IDBDatabase) {
+    // A newer version of the page, open in another tab, may need to upgrade the database: let it.
+    db.onversionchange = () => db.close();
+  }
+
+  /** Runs `work` in one transaction over `stores`; resolves with its result once the transaction completes. */
+  private run<T>(stores: string[], mode: IDBTransactionMode, work: (transaction: IDBTransaction) => () => T) {
+    return new Promise<T>((resolve, reject) => {
+      let transaction: IDBTransaction;
+      try {
+        transaction = this.db.transaction(stores, mode);
+      } catch (error) {
+        reject(error instanceof Error ? error : new Error(String(error)));
+        return;
+      }
+      const result = work(transaction);
+      const fail = (): void => reject(transaction.error ?? new Error('IndexedDB transaction failed'));
+      transaction.oncomplete = () => resolve(result());
+      transaction.onerror = fail;
+      transaction.onabort = fail;
+    });
+  }
+
+  async boards(): Promise<BoardInfo[]> {
+    return this.run([BOARDS], 'readonly', (transaction) => {
+      const request = transaction.objectStore(BOARDS).getAll();
+      return () => request.result as BoardInfo[];
+    }).catch(() => []);
+  }
+
+  async board(id: string): Promise<KeptBoard | null> {
+    return this.run([TEXTS, VIEWS], 'readonly', (transaction) => {
+      const text = transaction.objectStore(TEXTS).get(id);
+      const view = transaction.objectStore(VIEWS).get(id);
+      return () =>
+        typeof text.result === 'string' ? { text: text.result, view: (view.result as ViewState | undefined) ?? null } : null;
+    }).catch(() => null);
+  }
+
+  put(id: string, changes: BoardChanges): Promise<boolean> {
+    const stores = [
+      ...(changes.info ? [BOARDS] : []),
+      ...(changes.text !== undefined ? [TEXTS] : []),
+      ...(changes.view !== undefined ? [VIEWS] : []),
+    ];
+    if (!stores.length) return Promise.resolve(true);
+    return this.run(stores, 'readwrite', (transaction) => {
+      if (changes.info) transaction.objectStore(BOARDS).put(changes.info, id);
+      if (changes.text !== undefined) transaction.objectStore(TEXTS).put(changes.text, id);
+      if (changes.view === null) transaction.objectStore(VIEWS).delete(id);
+      else if (changes.view) transaction.objectStore(VIEWS).put(changes.view, id);
+      return () => true;
+    }).catch(() => false);
+  }
+
+  remove(id: string): Promise<boolean> {
+    return this.run([BOARDS, TEXTS, VIEWS], 'readwrite', (transaction) => {
+      for (const store of [BOARDS, TEXTS, VIEWS]) transaction.objectStore(store).delete(id);
+      return () => true;
+    }).catch(() => false);
+  }
+
+  setting(key: string): Promise<unknown> {
+    return this.run([SETTINGS], 'readonly', (transaction) => {
+      const request = transaction.objectStore(SETTINGS).get(key);
+      return () => request.result as unknown;
+    }).catch(() => undefined);
+  }
+
+  setSetting(key: string, value: unknown): Promise<boolean> {
+    return this.run([SETTINGS], 'readwrite', (transaction) => {
+      transaction.objectStore(SETTINGS).put(value, key);
+      return () => true;
+    }).catch(() => false);
+  }
+}
+
+/** The boards kept in memory, for a browser that keeps nothing: they last until the page closes. */
+export function memoryStore(): BoardStore & { readonly full: { value: boolean } } {
+  const infos = new Map<string, BoardInfo>();
+  const texts = new Map<string, string>();
+  const views = new Map<string, ViewState>();
+  const settings = new Map<string, unknown>();
+  /** For tests: a full store refuses every write. */
+  const full = { value: false };
+  const write = (work: () => void): Promise<boolean> => {
+    if (full.value) return Promise.resolve(false);
+    work();
+    return Promise.resolve(true);
+  };
+  return {
+    lasting: false,
+    full,
+    boards: () => Promise.resolve([...infos.values()].map((info) => ({ ...info }))),
+    board: (id) => {
+      const text = texts.get(id);
+      return Promise.resolve(text === undefined ? null : { text, view: views.get(id) ?? null });
+    },
+    put: (id, changes) =>
+      write(() => {
+        if (changes.info) infos.set(id, { ...changes.info });
+        if (changes.text !== undefined) texts.set(id, changes.text);
+        if (changes.view === null) views.delete(id);
+        else if (changes.view) views.set(id, { ...changes.view });
+      }),
+    remove: (id) =>
+      write(() => {
+        infos.delete(id);
+        texts.delete(id);
+        views.delete(id);
+      }),
+    setting: (key) => Promise.resolve(settings.get(key)),
+    setSetting: (key, value) => write(() => settings.set(key, value)),
+  };
+}

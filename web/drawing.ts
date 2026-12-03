@@ -1,11 +1,11 @@
 /**
- * The web version's drawing (web/app.tsx): which one a visit starts with, and what a link on a shape does. Nothing
- * here touches the page or the browser's storage.
- *  - KEEP: the drawing in progress is kept in the browser (web/drawing-store.ts) and comes back on the next visit, at
- *    its last view. A first visit, or a kept drawing that no longer opens, starts with the welcome drawing. A change
- *    counts as kept only once the browser has stored it: one the browser refuses (its storage full) is tried again at
- *    the next change, and the page warns once that the drawing should be saved to a file. Changes are kept one at a
- *    time, each compared with the last one stored, so that a change undone while its write was pending is kept too.
+ * The web version's drawings (web/app.tsx): reading a board's text, keeping it as it changes, and what a link on a
+ * shape does. Nothing here touches the page or the browser's storage.
+ *  - KEEP: the open board is kept in the browser as it changes (web/boards-model.ts). A change counts as kept only
+ *    once the browser has stored it: one the browser refuses (its storage full) is tried again at the next change, and
+ *    the page warns once that the boards should be downloaded. Changes are kept one at a time, each compared
+ *    with the last one stored, so that a change undone while its write was pending is kept too. A board as it was
+ *    opened counts as kept (settle), so opening a board doesn't write it.
  *  - LINKS: a web address opens in a new tab, as in the plugin (src/links.ts); a link with a dangerous scheme never
  *    opens; anything else names a note, which only the plugin can open.
  */
@@ -13,23 +13,10 @@ import { checkScene, type ViewState } from '../src/editor';
 import { BLOCKED_SCHEME, SCHEME, WEB_ADDRESS } from '../src/links';
 import { parseScene, type SceneData } from '../src/scene';
 
-/** KEEP: what the browser keeps of the drawing in progress. */
-export interface KeptDrawing {
-  /** The drawing as the plugin would save it: plain Excalidraw JSON. */
-  text: string;
-  view: ViewState | null;
-}
-
-/** KEEP: the drawing a visit starts with, and where it opens (null: fitted into the window). */
-export function startingDrawing(
-  kept: KeptDrawing | null,
-  welcome: SceneData,
-): { scene: SceneData; view: ViewState | null } {
-  if (kept) {
-    const parsed = parseScene(kept.text);
-    if (parsed.ok && checkScene(parsed.scene) === null) return { scene: parsed.scene, view: kept.view };
-  }
-  return { scene: welcome, view: null };
+/** A drawing's text as a scene this Excalidraw opens as it is, or null: not a drawing, or one it would cut. */
+export function sceneOf(text: string): SceneData | null {
+  const parsed = parseScene(text);
+  return parsed.ok && checkScene(parsed.scene) === null ? parsed.scene : null;
 }
 
 /** KEEP: where the drawing is kept; each resolves with whether the browser stored it. */
@@ -51,6 +38,17 @@ export class Keeper {
     private readonly warn: () => void,
   ) {}
 
+  /** KEEP: the drawing as it was opened, which is stored already. */
+  settle(fingerprint: string, view: ViewState | null): void {
+    this.keptFingerprint = fingerprint;
+    this.keptView = JSON.stringify(view);
+  }
+
+  /** Whether the drawing with this fingerprint is the one last stored. */
+  isKept(fingerprint: string): boolean {
+    return fingerprint === this.keptFingerprint;
+  }
+
   /**
    * Keeps the drawing if it changed since it was last kept (`text` makes it), and the view if it moved, once the
    * keeping before it is done.
@@ -66,7 +64,7 @@ export class Keeper {
     if (fingerprint !== this.keptFingerprint)
       writes.push(
         this.store.text(text()).then((stored) =>
-          this.settle(stored, () => {
+          this.settled(stored, () => {
             this.keptFingerprint = fingerprint;
           }),
         ),
@@ -75,7 +73,7 @@ export class Keeper {
     if (view && viewKey !== this.keptView)
       writes.push(
         this.store.view(view).then((stored) =>
-          this.settle(stored, () => {
+          this.settled(stored, () => {
             this.keptView = viewKey;
           }),
         ),
@@ -83,7 +81,7 @@ export class Keeper {
     await Promise.all(writes);
   }
 
-  private settle(stored: boolean, kept: () => void): void {
+  private settled(stored: boolean, kept: () => void): void {
     if (stored) {
       kept();
       this.warned = false;

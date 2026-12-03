@@ -1,5 +1,5 @@
-// The web version's drawing (web/drawing.ts) and its welcome drawing: which drawing a visit starts with, what a link
-// on a shape does, and a welcome drawing that opens as it is and lists the figures' real keys.
+// The web version's drawings (web/drawing.ts) and its welcome drawing: which texts open as drawings, keeping a drawing
+// as it changes, what a link on a shape does, and a welcome drawing that opens as it is and lists the figures' real keys.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { checkScene } from '../src/editor';
@@ -7,7 +7,7 @@ import { SOURCE } from '../src/constants';
 import { keysOf } from '../src/figure-tools';
 import { FIGURES, FIGURE_KINDS } from '../src/figures';
 import { parseScene, type SceneData } from '../src/scene';
-import { Keeper, linkTarget, startingDrawing, type DrawingStore } from '../web/drawing';
+import { Keeper, linkTarget, sceneOf, type DrawingStore } from '../web/drawing';
 
 const WELCOME_TEXT = readFileSync('web/welcome.excalidraw', 'utf8');
 const parsed = parseScene(WELCOME_TEXT);
@@ -16,25 +16,19 @@ const WELCOME = parsed.scene;
 const SAMPLE = parseScene(readFileSync('tests/fixtures/sample.excalidraw', 'utf8'));
 if (!SAMPLE.ok) throw new Error(SAMPLE.error);
 
-describe('KEEP: the drawing a visit starts with', () => {
-  it('is the welcome drawing on a first visit, fitted into the window', () => {
-    expect(startingDrawing(null, WELCOME)).toEqual({ scene: WELCOME, view: null });
+describe('a text as a drawing', () => {
+  it('opens a drawing this Excalidraw opens as it is', () => {
+    const scene = sceneOf(JSON.stringify(SAMPLE.scene));
+    expect(scene?.elements.map((el) => el.id)).toEqual(SAMPLE.scene.elements.map((el) => el.id));
   });
 
-  it('is the drawing kept from the last visit, at its last view', () => {
-    const view = { scrollX: 10, scrollY: 20, zoom: 1.5 };
-    const kept = startingDrawing({ text: JSON.stringify(SAMPLE.scene), view }, WELCOME);
-    expect(kept.view).toEqual(view);
-    expect(kept.scene.elements.map((el) => el.id)).toEqual(SAMPLE.scene.elements.map((el) => el.id));
-  });
-
-  it('is the welcome drawing again when the kept one no longer opens', () => {
+  it("doesn't open what isn't a drawing, or a drawing it would cut", () => {
     const unknown = {
       ...SAMPLE.scene,
       elements: [{ id: 'note', type: 'stickynote', x: 0, y: 0 }],
     } as unknown as SceneData;
     for (const text of ['{"type": "excalidraw", "elements": [', JSON.stringify(unknown), '"nothing"'])
-      expect(startingDrawing({ text, view: null }, WELCOME).scene, text).toBe(WELCOME);
+      expect(sceneOf(text), text).toBeNull();
   });
 });
 
@@ -83,6 +77,18 @@ describe('KEEP: keeping the drawing as it changes', () => {
     pending.shift()?.(true);
     await undo;
     expect(writes).toEqual(['A', 'B', 'A']); // the browser keeps A, which the editor shows
+  });
+
+  it('counts a drawing as it was opened as kept, so that opening it writes nothing', async () => {
+    const { store, writes } = fakeStore();
+    const keeper = new Keeper(store, () => {});
+    keeper.settle('a', view(1));
+    expect(keeper.isKept('a')).toBe(true);
+    await keeper.keep('a', () => 'A', view(1));
+    expect(writes).toEqual([]);
+    await keeper.keep('b', () => 'B', view(1));
+    expect(writes).toEqual(['text:B']);
+    expect(keeper.isKept('b')).toBe(true);
   });
 
   it('counts a write the browser refused as not kept: tries again, and warns once until a write succeeds', async () => {
