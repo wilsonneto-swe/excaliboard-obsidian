@@ -14,12 +14,12 @@ beforeEach(() => {
 
 async function browserStore(): Promise<BoardStore> {
   const store = await openBrowserStore();
-  if (!store) throw new Error('IndexedDB did not open');
+  if (!store || store === 'blocked') throw new Error('IndexedDB did not open');
   return store;
 }
 
-/** The 0.4 web version's database, as its drawing-store.ts wrote it. */
-function oldDatabase(records: Record<string, unknown>): Promise<void> {
+/** The 0.4 web version's database, as its drawing-store.ts wrote it; `keepOpen` as a tab of it still open holds it. */
+function oldDatabase(records: Record<string, unknown>, keepOpen = false): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('excaliboard', 1);
     request.onupgradeneeded = () => {
@@ -27,8 +27,8 @@ function oldDatabase(records: Record<string, unknown>): Promise<void> {
       for (const [key, value] of Object.entries(records)) store.put(value, key);
     };
     request.onsuccess = () => {
-      request.result.close();
-      resolve();
+      if (!keepOpen) request.result.close();
+      resolve(request.result);
     };
     request.onerror = () => reject(request.error ?? new Error('not opened'));
   });
@@ -123,6 +123,26 @@ describe('IndexedDB', () => {
     const store = await browserStore();
     const [migrated] = (await store.boards()) as [BoardInfo];
     expect(await store.board(migrated.id)).toEqual({ text: 'drawing', view: null });
+  });
+
+  it("BLOCKED: says so when a tab of the 0.4 version holds the database, and migrates once it is let go", async () => {
+    const old = await oldDatabase({ text: 'drawing' }, true); // never closes: the 0.4 version doesn't
+    expect(await openBrowserStore()).toBe('blocked');
+    old.close(); // that tab closes
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const store = await browserStore();
+    expect((await store.boards()).map(({ name }) => name)).toEqual([MIGRATED_NAME]);
+  });
+
+  it('lets go of the database when a newer version asks for it', async () => {
+    await browserStore();
+    const newer = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('excaliboard', 3);
+      request.onsuccess = () => resolve(request.result);
+      request.onblocked = () => reject(new Error('blocked'));
+    });
+    expect(newer.version).toBe(3);
+    newer.close();
   });
 
   it('is null in a browser without IndexedDB', async () => {

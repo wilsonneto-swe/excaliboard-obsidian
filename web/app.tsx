@@ -257,7 +257,8 @@ class WebApp {
 async function start(): Promise<void> {
   const container = document.getElementById('editor');
   if (!container) return;
-  const store = (await openBrowserStore()) ?? memoryStore();
+  const opened = await openBrowserStore();
+  const store = opened === null || opened === 'blocked' ? memoryStore() : opened;
   let app: WebApp | null = null;
   const model = new BoardsModel(store, welcome as SceneData, {
     serialize: (scene) => serializeAsJSON(scene.elements, scene.appState, scene.files, 'local'),
@@ -266,7 +267,11 @@ async function start(): Promise<void> {
     now: () => Date.now(),
   });
   app = new WebApp(container, model);
-  if (!store.lasting)
+  if (opened === 'blocked')
+    app.toast(
+      'Excaliboard is open in another tab, in an older version: close it and reload this page to see your boards. Until then, nothing drawn here is kept.',
+    );
+  else if (!store.lasting)
     app.toast("This browser keeps nothing for this page (a private window?): download the boards you need before closing it.");
   const first = await model.start();
   app.show(first, app.dockedPanel());

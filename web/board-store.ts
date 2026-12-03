@@ -9,6 +9,9 @@
  *    storage full, the writes say so, and the page keeps its boards in memory (memoryStore) until it closes.
  *  - MIGRATE: the 0.4 web version kept one drawing (the store "drawing", keys "text" and "view"); opening the database
  *    in its new version turns that drawing into the board "My board", the one open.
+ *  - BLOCKED: a tab of an older version, still open, can hold the database at its old version, which the 0.4 version
+ *    never let go of: rather than wait for that tab to close, the page opens with its boards in memory, and says why.
+ *    This version lets go of the database whenever a newer one asks for it.
  */
 import type { ViewState } from '../src/editor';
 import { newBoardId, type BoardInfo } from './boards';
@@ -48,8 +51,11 @@ const SETTINGS = 'settings';
 const OLD_STORE = 'drawing';
 export const MIGRATED_NAME = 'My board';
 
-/** The boards in IndexedDB, or null when this browser has no IndexedDB for this page. */
-export function openBrowserStore(): Promise<BoardStore | null> {
+/**
+ * The boards in IndexedDB; null when this browser has no IndexedDB for this page, 'blocked' when a tab of an older
+ * version holds the database (BLOCKED).
+ */
+export function openBrowserStore(): Promise<BoardStore | 'blocked' | null> {
   return new Promise((resolve) => {
     let request: IDBOpenDBRequest;
     try {
@@ -58,13 +64,21 @@ export function openBrowserStore(): Promise<BoardStore | null> {
       resolve(null);
       return;
     }
+    let blocked = false;
+    request.onblocked = () => {
+      blocked = true;
+      resolve('blocked');
+    };
     request.onupgradeneeded = () => {
       const db = request.result;
       for (const name of [BOARDS, TEXTS, VIEWS, SETTINGS])
         if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
       if (db.objectStoreNames.contains(OLD_STORE) && request.transaction) migrate(request.transaction);
     };
-    request.onsuccess = () => resolve(new IndexedBoardStore(request.result));
+    request.onsuccess = () => {
+      if (blocked) request.result.close(); // opened once the other tab went: this page keeps its boards in memory
+      else resolve(new IndexedBoardStore(request.result));
+    };
     request.onerror = () => resolve(null);
   });
 }
