@@ -88,9 +88,14 @@ and Excalidraw gets touch.
   fonts into SVG exports whole), keeps Excalidraw's two localStorage entries in memory, and fails if a font would be
   fetched from Excalidraw's CDN, if a patch doesn't match as often as it should, if `main.js` holds localStorage,
   `eval` or `new Function`, or if it grows past 5 MB, the largest file Obsidian Sync's Standard plan syncs. `main.js`
-  ends with `LICENSE` and `THIRD-PARTY-NOTICES.md`, since Obsidian installs no other file with it.
+  ends with `LICENSE` and `THIRD-PARTY-NOTICES.md`, since Obsidian installs no other file with it. With `--web`
+  (`npm run build:web`) it builds the web version instead, with the same fonts, patches and checks.
 - `scripts/third-party-notices.mjs`: writes `THIRD-PARTY-NOTICES.md` from esbuild's metafile and the licence files
   in `node_modules`; what they don't hold (the fonts, for one) is written in the script, with its sources.
+- `web/`: the web version, the plugin's editor in a page of its own. `app.tsx` mounts it; `drawing.ts` and
+  `drawing-store.ts` keep the drawing in progress in the browser; `welcome.excalidraw` is what a first visit opens.
+  `npm run build:web` builds it into `web/dist` (open `web/dist/index.html`), and `.github/workflows/pages.yml`
+  publishes it on GitHub Pages whenever `main` changes. It never touches the plugin's `main.js` or `styles.css`.
 - `stubs/mermaid-to-excalidraw/`: stands in for Excalidraw's Mermaid importer, which Excaliboard leaves out (see
   `overrides` in `package.json`).
 - `skills/`: the agent skill, outside the build. `examples/`: drawings to try.
@@ -115,6 +120,8 @@ Pull requests are reviewed here and ship with the next release.
   uploads) and update the patches. Check that `stubs/mermaid-to-excalidraw` still exports what Excalidraw imports.
   When `TOOLBAR_PATCH` no longer matches, find where the toolbar draws its shapes' buttons again, and try the
   figures in a test vault: placing one with a click and a drag, typing its name, an arrow to it, and a narrow tab.
+- A change to the editor (`src/editor.tsx`, the figures) shows in the web version too: try it there as well
+  (`npm run dev:web`, then reload `web/dist/index.html`).
 - Update the README when something a user sees changes.
 - No network requests and no telemetry: Excaliboard works offline, including what Excalidraw itself would fetch or
   upload (the NO-NETWORK rule at the top of `src/editor.tsx`, and [Privacy](README.md#privacy)).

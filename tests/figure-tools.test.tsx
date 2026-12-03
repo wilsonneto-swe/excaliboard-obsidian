@@ -75,10 +75,10 @@ function setup(overrides: Record<string, unknown> = {}) {
   const keys: string[] = [];
   editor.addEventListener('keydown', (event) => keys.push(event.key));
   const tools = new FigureTools(container, () => api as never);
-  /** A click (or a drag to `to`, in screen pixels) with the figure tool that is active. */
-  const place = (x: number, y: number, to?: { x: number; y: number; shiftKey?: boolean }) => {
+  /** A click (or a drag to `to`, in screen pixels) with the figure tool that is active, Cmd/Ctrl held if `free`. */
+  const place = (x: number, y: number, to?: { x: number; y: number; shiftKey?: boolean }, free = false) => {
     const tool = state.activeTool;
-    tools.onPointerDown(tool, { origin: { x, y } } as PointerDownState);
+    tools.onPointerDown(tool, { origin: { x, y }, withCmdOrCtrl: free } as PointerDownState);
     if (to) {
       window.dispatchEvent(new PointerEvent('pointermove', { clientX: to.x, clientY: to.y, shiftKey: !!to.shiftKey }));
       vi.advanceTimersToNextFrame();
@@ -139,6 +139,13 @@ describe('TOOLBAR', () => {
     // The phone layout, narrower than 730 px or lower than 500: the toolbar has a row of its own.
     expect([at(729), at(670), at(669), at(490), at(489), at(360)]).toEqual([6, 6, 1, 1, 0, 0]);
     expect(at(900, 480)).toBe(6);
+  });
+
+  it("gives each editor's buttons a radio group of their own, so that two open drawings don't untick each other", () => {
+    const group = (node: unknown) => /name="([^"]+)"/.exec(markup(node))?.[1];
+    const [first, second] = [setup().tools, setup().tools];
+    expect(group(first.renderShape('diamond'))).toBe(group(first.renderShape('ellipse')));
+    expect(group(first.renderShape('diamond'))).not.toBe(group(second.renderShape('diamond')));
   });
 
   it('shows the figure in use as the selected tool', () => {
@@ -237,6 +244,13 @@ describe('PLACE', () => {
     place(305, 207);
     expect(elements()[0]?.id).toBe('mine');
     expect(elements()[1]).toMatchObject({ type: 'rectangle', x: 280, y: 160, width: 40, height: 80 });
+  });
+
+  it('leaves the grid alone when Cmd/Ctrl is held, as Excalidraw does for its own shapes', () => {
+    const { tools, elements, place } = setup({ gridModeEnabled: true });
+    tools.select('user');
+    place(305, 207, undefined, true);
+    expect(elements()[0]).toMatchObject({ type: 'rectangle', x: 285, y: 167 });
   });
 
   it('sizes a figure with a drag, drawing it as it grows, in place of its last size', () => {

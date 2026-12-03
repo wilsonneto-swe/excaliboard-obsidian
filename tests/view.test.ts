@@ -106,6 +106,7 @@ class FakeEditor implements EditorHandle {
   exportImage() {
     this.exports++;
   }
+  toast() {}
   unmount() {
     this.unmounted = true;
   }

@@ -51,6 +51,9 @@ that Excalidraw doesn't: what it remembers for you, such as where you left each 
   Excalidraw that would ([How it works](#how-it-works)).
 - **Drawings from your AI agent.** An agent skill teaches Claude, or another agent, to write drawings that open here
   ([For AI agents](#for-ai-agents)).
+- **On the web, too.** The same editor and figures in a page of its own, without Obsidian, at
+  [wilsonneto-swe.github.io/excaliboard-obsidian](https://wilsonneto-swe.github.io/excaliboard-obsidian/)
+  ([Web version](#web-version)).
 
 ## How it compares
 
@@ -59,7 +62,7 @@ page in the [community directory](https://community.obsidian.md/plugins).
 
 | | Drawings are saved as | Editor | Previews in notes | Desktop and mobile | Network use |
 | --- | --- | --- | --- | --- | --- |
-| **Excaliboard** | `.excalidraw` files, in the plain JSON that excalidraw.com writes, images included | The official `@excalidraw/excalidraw` 0.18.1, without web embeds, the AI tools or Mermaid conversion; system-design figures in the places of its diamond and ellipse; the fonts of its font picker, with CJK text in a system font | No | Desktop; read-only on phones and tablets | None |
+| **Excaliboard** | `.excalidraw` files, in the plain JSON that excalidraw.com writes, images included | The official `@excalidraw/excalidraw` 0.18.1, without web embeds, the AI tools or Mermaid conversion; system-design figures in the places of its diamond and ellipse; the fonts of its font picker, with CJK text in a system font | No | Desktop; read-only on phones and tablets; a web version | None |
 | [Excalidraw](https://community.obsidian.md/plugins/obsidian-excalidraw-plugin) | Markdown files with the drawing inside, optionally compressed; compatibility settings for legacy `.excalidraw` files | Excalidraw | Yes | Yes | Optional: AI features, OCR, link titles, web images and script downloads; CJK fonts are downloaded from GitHub when needed |
 | [Just Simple Excalidraw](https://community.obsidian.md/plugins/just-simple-excalidraw) | `.excalidraw` JSON files, images included | The official Excalidraw editor, in a lean build: no Mermaid conversion or web embeds, and one Latin font subset | No | Yes | None |
 | [CanvasDraw](https://community.obsidian.md/plugins/canvas-draw) | `excalidraw` code blocks inside notes; pasted images as files in a `content/` folder | The Excalidraw editor, in a full-screen modal | Yes, as an image or a live canvas | Yes | — |
@@ -165,7 +168,7 @@ diagram, a weekend trip plan, and a short tour of Excaliboard itself. Copy the f
   every element must be one Excalidraw 0.18.1 can load. If not, the tab shows why, and the file is never written. The
   editor itself, about 2.5 MB of code, is part of the plugin but runs only when the first drawing opens: at startup,
   Obsidian only reads it. Excalidraw's translations of its interface are left out, as it runs in English here, and
-  so is its font subsetting (see Offline), which keeps `main.js` at 2.8 MB, well under the 5 MB that Obsidian
+  so is its font subsetting (see Offline), which keeps `main.js` at 2.9 MB, well under the 5 MB that Obsidian
   Sync's Standard plan syncs. A drawing opened for the first time is fitted into the tab; after that, it opens where
   you left it (for the 200 drawings you opened most recently).
 - **Saving.** Every change in the editor is compared with the drawing as it was read or last saved. Scrolling,
@@ -228,6 +231,27 @@ Then ask, for example: "Draw a diagram of how our checkout service talks to paym
 Claude apps and other agents, see [skills/README.md](skills/README.md). The skill is not part of the plugin:
 Obsidian never loads it, and the plugin's releases do not include it.
 
+## Web version
+
+The web version is Excaliboard's editor in a page of its own, for drawing without Obsidian: the same Excalidraw, the
+same system-design figures and keys, and the same plain `.excalidraw` files. It is at
+**[wilsonneto-swe.github.io/excaliboard-obsidian](https://wilsonneto-swe.github.io/excaliboard-obsidian/)**.
+
+- **Files.** Open a drawing with the menu's **Open** (Cmd/Ctrl+O) or by dropping it on the page, and save it with
+  **Save to...**. In Chrome and Edge, Cmd/Ctrl+S then saves back to the file you opened; other browsers download it.
+  The file is the JSON that excalidraw.com and the plugin write, so it opens in both.
+- **Your drawing stays in your browser.** The drawing you are working on is kept in the browser's storage
+  (IndexedDB, for this page only) and comes back the next time you open the page, until **Open** or **Reset the
+  canvas** replaces it. A first visit starts with a drawing of the figures. Nothing is uploaded: like the plugin, the
+  page loads nothing from the web and sends nothing anywhere, and once it is open it works offline.
+- **What only the plugin does.** A link to a note (`[[Note]]`) opens in Obsidian only; links to websites open in a new
+  tab. A drawing opens as Excalidraw 0.18.1 opens it, which leaves out elements it doesn't know, such as the sticky
+  notes excalidraw.com saves today: save such a drawing under a new name.
+
+To run it from the source, `npm run build:web` and open `web/dist/index.html` in a browser; it needs no server. It lives
+in `web/`, next to the plugin, and shares its editor (`src/editor.tsx`); building it leaves the plugin's `main.js` and
+`styles.css` alone. Every change to `main` publishes it, through `.github/workflows/pages.yml`.
+
 ## Installation
 
 - **From Community plugins** (once Excaliboard is listed in the directory): Settings > Community plugins > Browse,
@@ -253,7 +277,8 @@ three things in its own folder (`.obsidian/plugins/excaliboard/`): `data.json`, 
 the scroll position and zoom of each drawing, `backups/`, the session backups, and `saving/`, which holds a
 drawing's new version only while it is being saved. Every file goes through Obsidian's vault API: Excaliboard doesn't
 use Node's file system, keeps nothing in the window's localStorage and runs no generated code. On phones and tablets
-it writes no drawing and keeps no backup.
+it writes no drawing and keeps no backup. The web version makes no network requests either; it keeps the drawing you
+are working on in your browser's IndexedDB, for its own page only ([Web version](#web-version)).
 
 ## Building from source
 
@@ -261,11 +286,13 @@ it writes no drawing and keeps no backup.
 npm ci             # the dependencies, exactly as package-lock.json lists them
 npm run build      # main.js and styles.css, next to manifest.json
 npm run dev        # the same, rebuilt on every change
-npm run check      # Obsidian's lint rules, type checks, tests, the third-party notices and the build
+npm run build:web  # the web version, in web/dist: open web/dist/index.html
+npm run dev:web    # the same, rebuilt on every change
+npm run check      # Obsidian's lint rules, type checks, tests, the third-party notices and both builds
 ```
 
-The plugin's code is in `src/`, with the data safety rules at the top of `src/view.ts`; `skills/` holds the agent
-skill, outside the build. Copy `main.js`, `manifest.json` and `styles.css` into
+The plugin's code is in `src/`, with the data safety rules at the top of `src/view.ts`; `web/` holds the web version,
+which builds on it, and `skills/` the agent skill, outside the build. Copy `main.js`, `manifest.json` and `styles.css` into
 `<vault>/.obsidian/plugins/excaliboard/`. Releases are built by GitHub Actions when a version tag is pushed
 (`.github/workflows/release.yml`), with build attestations. [CONTRIBUTING.md](CONTRIBUTING.md) covers trying a build
 in a test vault, reporting a bug and sending a pull request.

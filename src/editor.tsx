@@ -62,6 +62,11 @@ export interface EditorProps {
   onLinkOpen: (link: string, event: MouseEvent | PointerEvent) => void;
   /** A paste from a web page went in as text, without the pictures that Excalidraw would have downloaded. */
   onWebPicturesLeftOut: () => void;
+  /**
+   * Excalidraw's own Open, Save to and Cmd/Ctrl+S, for a page that owns no file (the web version). The plugin leaves
+   * them out: Obsidian owns the file.
+   */
+  fileActions?: boolean;
 }
 
 export type EditorHandle = {
@@ -78,6 +83,8 @@ export type EditorHandle = {
   focus(): void;
   /** Opens Excalidraw's own image export dialog. */
   exportImage(): void;
+  /** Shows a message in Excalidraw's own toast. */
+  toast(message: string): void;
   unmount(): void;
 };
 
@@ -120,6 +127,8 @@ const isTextField = (target: EventTarget | null): boolean =>
 
 // Obsidian owns the file, so Excalidraw's own open and save are hidden; image export stays.
 const UI_OPTIONS: Partial<UIOptions> = { canvasActions: { loadScene: false, saveToActiveFile: false } };
+// A page that owns no file (fileActions) keeps all of Excalidraw's canvas actions.
+const FILE_UI_OPTIONS: Partial<UIOptions> = { canvasActions: {} };
 // READ-ONLY: nothing that would change the drawing or export it.
 const VIEW_MODE_UI_OPTIONS: Partial<UIOptions> = {
   canvasActions: {
@@ -213,7 +222,10 @@ export function mountEditor(container: HTMLElement, props: EditorProps): EditorH
   };
   // FIGURES: the toolbar asks for the figures' buttons through UIOptions (a key of Excaliboard's, see figure-tools.tsx).
   const tools = new FigureTools(container, () => api);
-  const uiOptions = { ...UI_OPTIONS, excaliboardShapes: tools.renderShape } as Partial<UIOptions>;
+  const uiOptions = {
+    ...(props.fileActions ? FILE_UI_OPTIONS : UI_OPTIONS),
+    excaliboardShapes: tools.renderShape,
+  } as Partial<UIOptions>;
   // A drawing without a saved view is fitted into the canvas (at most 100%), as Excalidraw's "Zoom to fit" does, once
   // the canvas has a size: a tab restored in the background has none until it is shown. Excalidraw's own centring
   // shows only the element nearest the top left of a drawing larger than the canvas.
@@ -341,6 +353,9 @@ export function mountEditor(container: HTMLElement, props: EditorProps): EditorH
     },
     exportImage() {
       api?.updateScene({ appState: { openDialog: { name: 'imageExport' } } });
+    },
+    toast(message) {
+      api?.setToast({ message, closable: true, duration: 5000 });
     },
     unmount() {
       api = null; // an unmounted Excalidraw reports an empty scene; never let that be saved

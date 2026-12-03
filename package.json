@@ -1,6 +1,6 @@
 {
   "name": "excaliboard",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Draw in your vault with the Excalidraw editor. Each drawing stays a plain .excalidraw file that excalidraw.com opens, written only when you change it.",
   "author": "Wilson Neto",
@@ -12,11 +12,13 @@
   "scripts": {
     "build": "node esbuild.config.mjs",
     "dev": "node esbuild.config.mjs --watch",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
+    "build:web": "node esbuild.config.mjs --web",
+    "dev:web": "node esbuild.config.mjs --web --watch",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tests && tsc --noEmit -p web",
     "test": "vitest run",
     "lint": "eslint .",
     "notices": "node scripts/third-party-notices.mjs",
-    "check": "npm run lint && npm run typecheck && npm test && npm run notices -- --check && npm run build"
+    "check": "npm run lint && npm run typecheck && npm test && npm run notices -- --check && npm run build && npm run build:web"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
