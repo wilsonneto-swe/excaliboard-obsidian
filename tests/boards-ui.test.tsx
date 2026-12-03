@@ -95,16 +95,10 @@ describe('PANEL', () => {
     expect(card('Payments')?.querySelector('.excaliboard-board__picture.is-empty')).not.toBeNull();
   });
 
-  it('opens a board with a click, and renames it with a double click', () => {
+  it('opens a board with a click', () => {
     const called = panel();
     click(card('Payments')?.querySelector('.excaliboard-board__main') ?? null);
     expect(called.open).toHaveBeenCalledWith('id-Payments');
-    act(() => {
-      card('Payments')
-        ?.querySelector('.excaliboard-board__main')
-        ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    });
-    expect(called.startRename).toHaveBeenCalledWith('id-Payments');
   });
 
   it('adds a board, and imports the files chosen', () => {

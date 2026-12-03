@@ -3,9 +3,9 @@
  * and colours (web/boards.css), in the light and the dark theme alike.
  *  - PANEL: a sidebar named "boards" (Excalidraw's Sidebar, dockable like its library): New board and Import at the
  *    top, a search field from SEARCH_FROM boards, and the boards, most recently edited first, each with its picture,
- *    its name and when it was last edited; the open one is marked. A click opens a board, a double click renames it.
- *    A board's menu renames it, duplicates it, downloads it as a .excalidraw file or deletes it, which it asks about
- *    first, in the board's place in the list.
+ *    its name and when it was last edited; the open one is marked. A click opens a board (on the open one, it goes
+ *    back to the drawing). A board's menu renames it, duplicates it, downloads it as a .excalidraw file or deletes
+ *    it, which it asks about first, in the board's place in the list.
  *  - NAME: a new board, or a copy, has its name ready to type. Enter keeps it (Escape, the name it had) and, for a
  *    board just made and opened, goes back to the drawing. Leaving the field keeps what was typed.
  *  - PILL: in the desktop layout's bottom bar, the open board's name and whether it is saved; a click opens or closes
@@ -365,7 +365,6 @@ function BoardCard({ board, open, renaming, now, actions }: CardProps) {
           aria-current={open ? 'true' : undefined}
           title={open ? `${board.name} (open)` : `Open ${board.name}`}
           onClick={() => actions.open(board.id)}
-          onDoubleClick={() => actions.startRename(board.id)}
         >
           {picture}
           <span className="excaliboard-board__text">

@@ -240,8 +240,8 @@ same system-design figures and keys, and the same plain `.excalidraw` files. It 
 
 - **Boards.** Keep as many drawings as you like, each a board with its name. The board's name at the bottom of the
   page, or **Boards** in the menu, opens the boards panel: **New board**, and your boards with a picture of each, the
-  most recently edited first (with a search once there are five). A click opens a board, a double click renames it,
-  and its **⋯** menu renames, duplicates, downloads or deletes it (after asking). **Make a copy**, in the menu, copies
+  most recently edited first (with a search once there are five). A click opens a board, and its **⋯** menu
+  renames, duplicates, downloads or deletes it (after asking). **Make a copy**, in the menu, copies
   the board you are on and opens the copy. The pin docks the panel beside the canvas.
 - **Saved as you draw, in your browser.** Every change is saved a moment later, in the browser's storage (IndexedDB,
   for this page only), and the next visit opens the board you were on; the board's name at the bottom of the page

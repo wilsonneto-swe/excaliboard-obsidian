@@ -195,6 +195,14 @@ class WebApp {
     });
   }
 
+  /** FIRST: shows the board a visit starts with, before any other action (a refresh at the page's first focus). */
+  begin(): void {
+    this.run(async () => {
+      const first = await this.model.start();
+      this.show(first, this.dockedPanel());
+    });
+  }
+
   private refresh(): void {
     this.run(async () => {
       const board = await this.model.refresh();
@@ -273,8 +281,7 @@ async function start(): Promise<void> {
     );
   else if (!store.lasting)
     app.toast("This browser keeps nothing for this page (a private window?): download the boards you need before closing it.");
-  const first = await model.start();
-  app.show(first, app.dockedPanel());
+  app.begin();
 }
 
 void start();
