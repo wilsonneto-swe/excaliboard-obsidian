@@ -4,6 +4,8 @@
 //   code that runs only when the first drawing opens; Obsidian's startup parses it but doesn't evaluate it.
 // - FONTS: Excalidraw's fonts are embedded (see embedFonts), so the editor never goes online.
 // - NO-NETWORK: the places where Excalidraw goes online by itself are made to stay offline (see NETWORK_PATCHES).
+// - FIGURES: Excalidraw's toolbar shows the system-design figures in the places of its diamond and ellipse (see
+//   TOOLBAR_PATCH).
 // - NOTICES: main.js ends with Excaliboard's licence and THIRD-PARTY-NOTICES.md, because Obsidian installs no other
 //   file with it (`npm run notices` rewrites that file from what this build bundles).
 // - SIZE: main.js stays under 5 MB, the largest file Obsidian Sync's Standard plan syncs (see dropLocales and
@@ -146,6 +148,20 @@ const NETWORK_PATCHES = [
 const networkCounts = new Map();
 
 /**
+ * FIGURES: before Excalidraw 0.18.1 draws the button of one of its shapes, its toolbar asks the editor for buttons of
+ * its own (UIOptions.excaliboardShapes, see src/figure-tools.tsx), which puts the system-design figures in the places
+ * of the diamond and the ellipse. Excalidraw passes its UIOptions on to the toolbar with keys it doesn't know. The
+ * pattern must match exactly once, in the toolbar that both the desktop and the phone layout draw, or the build fails.
+ */
+const TOOLBAR_PATCH = {
+  pattern: /if\(([\w$]+)\.tools\?\.\[([\w$]+)\]===!1\)return null;/g,
+  replace:
+    'if($1.tools?.[$2]===!1)return null;' +
+    '{let excaliboardShape=$1.excaliboardShapes?.($2);if(excaliboardShape!==void 0)return excaliboardShape}',
+};
+let toolbarCount = 0;
+
+/**
  * NO-STORAGE: Excalidraw keeps two things in the window's localStorage, which every vault shares: the form of the
  * library's Publish dialog and the text of its Mermaid dialog, both left out of Excaliboard. They are kept in memory
  * instead, until Obsidian quits. Each pattern must match exactly four times in Excalidraw 0.18.1.
@@ -186,6 +202,10 @@ const embedFonts = {
           networkCounts.set(name, (networkCounts.get(name) ?? 0) + 1);
           return replace.replace(/\$(\d)/g, (_, i) => match[Number(i)]);
         });
+      contents = contents.replace(TOOLBAR_PATCH.pattern, (...match) => {
+        toolbarCount++;
+        return TOOLBAR_PATCH.replace.replace(/\$(\d)/g, (_, i) => match[Number(i)]);
+      });
       let stored = false;
       for (const { name, pattern, replace } of STORAGE_PATCHES)
         contents = contents.replace(pattern, (...match) => {
@@ -286,7 +306,7 @@ const postBuild = {
   name: 'post-build',
   setup(build) {
     build.onStart(() => {
-      fontCounts.embedded = fontCounts.local = localeCount = subsetCount = lodashCount = 0;
+      fontCounts.embedded = fontCounts.local = localeCount = subsetCount = lodashCount = toolbarCount = 0;
       fontCounts.marked = [];
       networkCounts.clear();
       storageCounts.clear();
@@ -309,6 +329,9 @@ const postBuild = {
             STORAGE_PATCHES.filter(({ name }) => storageCounts.get(name) !== 4).map(
               ({ name }) => `NO-STORAGE: Excalidraw's code for "${name}" wasn't found 4 times: has its build changed?`,
             )[0] ??
+            (toolbarCount !== 1
+              ? "FIGURES: Excalidraw's toolbar code for its shapes' buttons wasn't found once: has its build changed?"
+              : undefined) ??
             (subsetCount !== 2
               ? "NO-DYNAMIC-CODE: Excalidraw's two font subsetting modules weren't both replaced: has its build changed?"
               : lodashCount !== 2
