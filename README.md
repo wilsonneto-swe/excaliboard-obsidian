@@ -22,6 +22,11 @@ that Excalidraw doesn't: what it remembers for you, such as where you left each 
   from the library's menu, in the drawing you added it in), image export (PNG, SVG and the clipboard) and Excalidraw's
   own shortcuts.
   Web embeds, the AI tools and Mermaid import are left out.
+- **System-design figures.** A database, a message, a queue, an event, a table, a user and a topic, in the toolbar
+  next to the rectangle: the database takes the diamond's place (3) and the message the ellipse's (4). Each has a key
+  of its own ([Keys](#keys)). Click to place a figure, or drag to size it; its name is selected, ready to type over.
+  Arrows attach to it and follow it. A figure is Excalidraw's own lines, rectangles and text in a group, so the
+  drawing stays a plain file that excalidraw.com draws the same ([How it works](#how-it-works)).
 - **Plain files.** A drawing is standard Excalidraw JSON, images included, with nothing added. Keys that another
   tool put at the top of the file are kept when Excaliboard saves it.
 - **Written only when you change it.** Opening a drawing, scrolling, zooming and selecting never write the file. A
@@ -54,7 +59,7 @@ page in the [community directory](https://community.obsidian.md/plugins).
 
 | | Drawings are saved as | Editor | Previews in notes | Desktop and mobile | Network use |
 | --- | --- | --- | --- | --- | --- |
-| **Excaliboard** | `.excalidraw` files, in the plain JSON that excalidraw.com writes, images included | The official `@excalidraw/excalidraw` 0.18.1, without web embeds, the AI tools or Mermaid conversion; the fonts of its font picker, with CJK text in a system font | No | Desktop; read-only on phones and tablets | None |
+| **Excaliboard** | `.excalidraw` files, in the plain JSON that excalidraw.com writes, images included | The official `@excalidraw/excalidraw` 0.18.1, without web embeds, the AI tools or Mermaid conversion; system-design figures in the places of its diamond and ellipse; the fonts of its font picker, with CJK text in a system font | No | Desktop; read-only on phones and tablets | None |
 | [Excalidraw](https://community.obsidian.md/plugins/obsidian-excalidraw-plugin) | Markdown files with the drawing inside, optionally compressed; compatibility settings for legacy `.excalidraw` files | Excalidraw | Yes | Yes | Optional: AI features, OCR, link titles, web images and script downloads; CJK fonts are downloaded from GitHub when needed |
 | [Just Simple Excalidraw](https://community.obsidian.md/plugins/just-simple-excalidraw) | `.excalidraw` JSON files, images included | The official Excalidraw editor, in a lean build: no Mermaid conversion or web embeds, and one Latin font subset | No | Yes | None |
 | [CanvasDraw](https://community.obsidian.md/plugins/canvas-draw) | `excalidraw` code blocks inside notes; pasted images as files in a `content/` folder | The Excalidraw editor, in a full-screen modal | Yes, as an image or a live canvas | Yes | — |
@@ -104,7 +109,9 @@ in a drawing for the full list. A few:
 
 | Key | What it does |
 | --- | --- |
-| R, O, D, A, L, P, T | Rectangle, ellipse, diamond, arrow, line, pencil, text |
+| R, O, A, L, P, T | Rectangle, ellipse, arrow, line, pencil, text (the ellipse has no button: the message has its place) |
+| D or 3, M or 4, U | Database, message, user |
+| Shift+Q, Shift+E, Shift+T, Shift+P | Queue, event, table, topic (the letters alone are Excalidraw's: tool lock, eraser, text, pencil) |
 | V or 1, H, E | Select, hand (pan), eraser |
 | Cmd/Ctrl+G, Cmd/Ctrl+Shift+G | Group, ungroup |
 | Cmd/Ctrl+D | Duplicate |
@@ -116,7 +123,8 @@ in a drawing for the full list. A few:
 | Shift+1, Shift+2 | Zoom to fit the drawing, zoom to the selection |
 | Cmd/Ctrl+S | Save now |
 
-Obsidian would take some of these for itself; in a drawing they go to Excalidraw: Cmd/Ctrl+G (Obsidian's graph
+Excalidraw's own list under `?` still gives D, 3 and 4 to the diamond and the ellipse, whose places the database and
+the message have taken. Obsidian would take some of these for itself; in a drawing they go to Excalidraw: Cmd/Ctrl+G (Obsidian's graph
 view), Cmd/Ctrl+K, Cmd/Ctrl+D, Cmd/Ctrl+F and Cmd/Ctrl+Enter. Obsidian's other shortcuts keep working: Cmd/Ctrl+P,
 Cmd/Ctrl+O, Cmd/Ctrl+W, switching tabs and the rest.
 
@@ -189,6 +197,16 @@ diagram, a weekend trip plan, and a short tour of Excaliboard itself. Copy the f
   Mermaid-to-Excalidraw importer is left out, which keeps the plugin smaller and free of known advisories. So is
   Excalidraw's font subsetting, WebAssembly run through code it generates: an SVG export holds each font it uses
   whole, rather than only the letters used, as Excalidraw itself does when subsetting fails.
+- **Figures.** A figure is Excalidraw's own elements in one group, which excalidraw.com and other Excalidraw editors
+  draw the same and move as one. A database is a closed line for its outline, an ellipse for its lid and, under the
+  lid, a rectangle that holds its name and takes arrows; a topic is a database on its side; a table is two
+  rectangles, its name and its columns; a message and a queue are a rectangle with lines; an event and a user are
+  lines over a rectangle that takes arrows. The rectangles of a database, a topic, an event and a user are
+  invisible: no stroke, no fill and an opacity of 0, so a new colour or fill for the whole figure leaves them
+  invisible. A new figure takes the current colours, stroke and font, as a new rectangle does. Excalidraw's toolbar
+  has no place for other tools, so the build changes it to ask Excaliboard for the buttons in the diamond's and the
+  ellipse's places. In a tab too narrow for all their buttons, the figures after the message share one menu, and in
+  the narrowest the message joins them, so the toolbar is no wider than Excalidraw's own.
 - **One window.** Excalidraw works only in Obsidian's main window. A drawing moved to a separate window shows a note
   to move it back, after its pending edit is saved.
 

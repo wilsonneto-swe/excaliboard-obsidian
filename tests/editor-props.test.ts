@@ -380,3 +380,40 @@ describe('READ-ONLY: view mode on phones and tablets', () => {
     expect(props.UIOptions.canvasActions).toEqual({ loadScene: false, saveToActiveFile: false });
   });
 });
+
+describe('FIGURES', () => {
+  type FigureProps = {
+    UIOptions: { excaliboardShapes?: unknown };
+    onPointerDown: unknown;
+    onPointerUp: unknown;
+  };
+
+  it("gives Excalidraw's toolbar the figures' buttons and the figure tools the pointer, while editing", () => {
+    mount();
+    const props = rendered.at(-1)!.props as FigureProps;
+    expect(props.UIOptions.excaliboardShapes).toBeTypeOf('function');
+    expect(props.onPointerDown).toBeTypeOf('function');
+    expect(props.onPointerUp).toBeTypeOf('function');
+    mount({ viewMode: true });
+    expect((rendered.at(-1)!.props as FigureProps).UIOptions.excaliboardShapes).toBeUndefined();
+  });
+
+  it('takes 3 and 4 on the canvas before Excalidraw does, and leaves them to a text field', () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    const { props } = mount({}, container);
+    const setActiveTool = vi.fn();
+    props.excalidrawAPI({ ...api, setActiveTool, setCursor: () => {}, getAppState: () => ({ activeTool: {} }) });
+    const canvas = addCanvas(container);
+    const field = container.appendChild(document.createElement('textarea'));
+    const excalidraw = vi.fn(); // Excalidraw's own keydown handler, which React runs as the event bubbles up
+    container.addEventListener('keydown', excalidraw);
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true, cancelable: true }));
+    expect(setActiveTool).toHaveBeenCalledWith({ type: 'custom', customType: 'database' });
+    expect(excalidraw).not.toHaveBeenCalled();
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true, cancelable: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true, cancelable: true }));
+    expect(setActiveTool).toHaveBeenCalledOnce();
+    expect(excalidraw).toHaveBeenCalledTimes(2);
+    container.remove();
+  });
+});

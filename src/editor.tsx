@@ -16,6 +16,8 @@
  *  - LINKS: every link on a shape is handled here or by the view, never by Excalidraw's window.open, which would
  *    navigate Obsidian's own window for a local-looking link. A link to an element of the drawing scrolls to it,
  *    whether Excaliboard or excalidraw.com made it; new ones use excalidraw.com's form, so they work there too.
+ *  - FIGURES: the toolbar's system-design figures (figure-tools.tsx) take the places of Excalidraw's diamond and ellipse,
+ *    with keys of their own; a figure is Excalidraw's own elements in a group (figures.ts PLAIN).
  */
 import '@excalidraw/excalidraw/index.css';
 import {
@@ -29,6 +31,7 @@ import {
 import type { ExcalidrawElement, NonDeletedExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { AppState, BinaryFiles, ExcalidrawImperativeAPI, UIOptions } from '@excalidraw/excalidraw/types';
 import { createRoot } from 'react-dom/client';
+import { FigureTools } from './figure-tools';
 import { SAVED_APP_STATE, type SceneData } from './scene';
 
 export { serializeAsJSON };
@@ -208,6 +211,9 @@ export function mountEditor(container: HTMLElement, props: EditorProps): EditorH
   const setApi = (value: ExcalidrawImperativeAPI): void => {
     api = value;
   };
+  // FIGURES: the toolbar asks for the figures' buttons through UIOptions (a key of Excaliboard's, see figure-tools.tsx).
+  const tools = new FigureTools(container, () => api);
+  const uiOptions = { ...UI_OPTIONS, excaliboardShapes: tools.renderShape } as Partial<UIOptions>;
   // A drawing without a saved view is fitted into the canvas (at most 100%), as Excalidraw's "Zoom to fit" does, once
   // the canvas has a size: a tab restored in the background has none until it is shown. Excalidraw's own centring
   // shows only the element nearest the top left of a drawing larger than the canvas.
@@ -227,6 +233,7 @@ export function mountEditor(container: HTMLElement, props: EditorProps): EditorH
       const visible = elements.filter((el) => !el.isDeleted);
       if (visible.length) api.scrollToContent(visible, { fitToContent: true, canvasOffsets: freeArea(container) });
     }
+    tools.onChange(state);
     props.onChange({ elements, appState: state, files });
   };
   // LINKS: preventDefault() stops Excalidraw's window.open in every case.
@@ -247,6 +254,7 @@ export function mountEditor(container: HTMLElement, props: EditorProps): EditorH
   // stopped before Excalidraw sees it and passed on as its plain text, as Cmd/Ctrl+Shift+V would.
   let plainPasteUntil = 0;
   const onKeyDown = (event: KeyboardEvent): void => {
+    if (!isTextField(event.target) && tools.onKeyDown(event)) return; // FIGURES: the figures' keys
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'v')
       plainPasteUntil = event.shiftKey ? performance.now() + 100 : 0; // Excalidraw's own window for a plain paste
   };
@@ -278,9 +286,11 @@ export function mountEditor(container: HTMLElement, props: EditorProps): EditorH
         onChange={onChange}
         excalidrawAPI={setApi}
         {...(props.viewMode ? { viewModeEnabled: true } : {})}
-        UIOptions={props.viewMode ? VIEW_MODE_UI_OPTIONS : UI_OPTIONS}
+        UIOptions={props.viewMode ? VIEW_MODE_UI_OPTIONS : uiOptions}
         validateEmbeddable={rejectAllEmbeds}
         onLinkOpen={onLinkOpen as never}
+        onPointerDown={tools.onPointerDown}
+        onPointerUp={tools.onPointerUp}
         generateLinkForSelection={elementLink}
         aiEnabled={false}
         autoFocus={false}
@@ -334,6 +344,7 @@ export function mountEditor(container: HTMLElement, props: EditorProps): EditorH
     },
     unmount() {
       api = null; // an unmounted Excalidraw reports an empty scene; never let that be saved
+      tools.dispose();
       container.removeEventListener('keydown', onKeyDown, true);
       container.removeEventListener('paste', onPaste, true);
       root.unmount();

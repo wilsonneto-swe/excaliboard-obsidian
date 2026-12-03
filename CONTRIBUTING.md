@@ -74,6 +74,8 @@ and Excalidraw gets touch.
   - `view.ts`: the drawing view and its data safety rules.
   - `editor.tsx`: React and Excalidraw, which run only when the first drawing opens.
   - `scene.ts`: reading, writing and fingerprinting a drawing file.
+  - `figures.ts`: the system-design figures, built from Excalidraw's own elements. `figure-tools.tsx`: their buttons
+    in the toolbar, their keys, and placing and naming a figure.
   - `view-state.ts`: scroll and zoom per drawing. `settings.ts`: the settings tab. `constants.ts`: every name,
     from `manifest.json`.
 - `tests/`: vitest. `tests/obsidian-mock.ts` is a stand-in for Obsidian whose `TextFileView` behaves as Obsidian 1.15's
@@ -81,7 +83,8 @@ and Excalidraw gets touch.
 - `esbuild.config.mjs`: the build. It bundles the editor into `main.js`, embeds Excalidraw's fonts so the editor
   never fetches one, and makes the places where Excalidraw would go online stay offline (`NETWORK_PATCHES`: pictures
   at web addresses, pasted web pages, AI pages, SVG exports, CSS built from drawing data, library previews and
-  uploads). It leaves out Excalidraw's translations, which never load here, and its font subsetting (a stand-in puts
+  uploads). It makes Excalidraw's toolbar ask the editor for the figures' buttons (`TOOLBAR_PATCH`). It leaves out
+  Excalidraw's translations, which never load here, and its font subsetting (a stand-in puts
   fonts into SVG exports whole), keeps Excalidraw's two localStorage entries in memory, and fails if a font would be
   fetched from Excalidraw's CDN, if a patch doesn't match as often as it should, if `main.js` holds localStorage,
   `eval` or `new Function`, or if it grows past 5 MB, the largest file Obsidian Sync's Standard plan syncs. `main.js`
@@ -110,6 +113,8 @@ Pull requests are reviewed here and ship with the next release.
   `NETWORK_PATCHES` entry no longer matches. A patch that no longer matches means that code changed: look again at
   every way the new version could go online (fetch, picture and iframe sources, CSS url() built from drawing data,
   uploads) and update the patches. Check that `stubs/mermaid-to-excalidraw` still exports what Excalidraw imports.
+  When `TOOLBAR_PATCH` no longer matches, find where the toolbar draws its shapes' buttons again, and try the
+  figures in a test vault: placing one with a click and a drag, typing its name, an arrow to it, and a narrow tab.
 - Update the README when something a user sees changes.
 - No network requests and no telemetry: Excaliboard works offline, including what Excalidraw itself would fetch or
   upload (the NO-NETWORK rule at the top of `src/editor.tsx`, and [Privacy](README.md#privacy)).

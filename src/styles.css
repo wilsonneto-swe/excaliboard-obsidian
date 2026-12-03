@@ -52,6 +52,19 @@
   display: none;
 }
 
+/* FIGURES (src/figure-tools.tsx): the menu of the figures that a narrow toolbar has no room for, under its button, as
+   Excalidraw puts its "More tools" menu under its own. */
+.excaliboard-view .excaliboard-more-figures {
+  position: relative;
+  display: flex;
+}
+.excaliboard-view .excaliboard-more-figures__menu {
+  left: 0;
+  min-width: 9rem;
+  margin-top: 0.375rem;
+  z-index: 1;
+}
+
 /* NO-NETWORK: "Publish" in the library's menu would upload the selected items to Excalidraw's library service (the
    build also makes that upload fail). In 0.18.1 that item carries this test id: an Excalidraw slip, as the item that
    resets the library or removes the selected items has none. */
