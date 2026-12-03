@@ -20,7 +20,8 @@
  *  - ALWAYS-ONE: deleting the open board opens the most recently edited other one, or a new empty board.
  *  - IMPORT: a .excalidraw file becomes a board of its own, named after the file, if this Excalidraw opens it as it is.
  *  - TABS: the page's tabs share the boards. When the page comes back into view, the list is read again, and the open
- *    board too if another tab saved it since the version this tab shows, and this tab has nothing unsaved.
+ *    board too if another tab saved it since the version this tab shows (its revision, which each save of the
+ *    drawing changes), and this tab has nothing unsaved.
  */
 import type { Scene, ViewState } from '../src/editor';
 import { EMPTY_SCENE, parseScene, sceneFingerprint, type SceneData } from '../src/scene';
@@ -106,8 +107,8 @@ export class BoardsModel {
   /** PICTURE: per board, the drawing (its fingerprint) its picture is of or being made of, and the latest asked for. */
   private readonly pictured = new Map<string, string>();
   private readonly pictureRuns = new Map<string, number>();
-  /** TABS: the edit time of the open board's version this tab shows (opened, or saved here since). */
-  private shownUpdated = 0;
+  /** TABS: the revision of the open board's drawing this tab shows (opened, or saved here since). */
+  private shownRevision = '';
   /** UNSTORED: the boards whose drawing the browser refused, in memory for the page meanwhile. */
   private readonly unstored = new Set<string>();
 
@@ -159,7 +160,7 @@ export class BoardsModel {
 
   private newInfo(name: string): BoardInfo {
     const now = this.helpers.now();
-    return { id: newBoardId(), name, created: now, updated: now, thumbnail: null };
+    return { id: newBoardId(), name, created: now, updated: now, thumbnail: null, revision: newBoardId() };
   }
 
   /** Adds a board with its drawing, and warns when the browser didn't store it (it stays, for this page). */
@@ -193,7 +194,7 @@ export class BoardsModel {
     );
     this.latest = null;
     this.justOpened = true;
-    this.shownUpdated = info.updated;
+    this.shownRevision = info.revision;
     this.update({ current: id, status: 'saved', renaming: null });
     void this.store.setSetting('current', id);
     return { info, scene, view };
@@ -288,13 +289,14 @@ export class BoardsModel {
     const info = this.find(id);
     if (!info) return false;
     const updated = this.helpers.now();
-    const stored = await this.store.put(id, { info: { ...info, updated }, fields: ['updated'], text });
+    const revision = newBoardId();
+    const stored = await this.store.put(id, { info: { ...info, updated, revision }, fields: ['updated', 'revision'], text });
     if (stored) this.unstored.delete(id);
     else this.unstored.add(id);
     const now = this.find(id); // its name may have changed meanwhile
     if (stored && now) {
-      this.replace({ ...now, updated });
-      if (id === this.state.current) this.shownUpdated = updated;
+      this.replace({ ...now, updated, revision });
+      if (id === this.state.current) this.shownRevision = revision;
     }
     return stored;
   }
@@ -467,7 +469,7 @@ export class BoardsModel {
     const open = this.open;
     const storedOpen = stored.find((board) => board.id === this.state.current);
     this.update({ boards: [...stored, ...(open && !storedOpen ? [open] : [])].sort(byRecent) });
-    if (!storedOpen || storedOpen.updated === this.shownUpdated || this.unsaved()) return null;
+    if (!storedOpen || storedOpen.revision === this.shownRevision || this.unsaved()) return null;
     const kept = await this.read(storedOpen.id);
     // A change of this tab's reported meanwhile stands, and is saved at its turn (a selection is no change).
     if (!kept || this.unsaved() || this.state.current !== storedOpen.id) return null;

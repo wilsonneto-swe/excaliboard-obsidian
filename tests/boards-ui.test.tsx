@@ -16,6 +16,7 @@ const board = (name: string, minutesAgo = 0, thumbnail: string | null = null): B
   created: 0,
   updated: NOW - minutesAgo * 60_000,
   thumbnail,
+  revision: 'r',
 });
 const state = (changes: Partial<BoardsState> = {}): BoardsState => ({
   boards: [board('Plan', 0, 'data:image/png;base64,PLAN'), board('Payments', 5)],

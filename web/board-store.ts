@@ -107,7 +107,14 @@ function migrate(transaction: IDBTransaction): void {
     if (typeof text.result === 'string') {
       const now = Date.now();
       const id = newBoardId();
-      const info: BoardInfo = { id, name: MIGRATED_NAME, created: now, updated: now, thumbnail: null };
+      const info: BoardInfo = {
+        id,
+        name: MIGRATED_NAME,
+        created: now,
+        updated: now,
+        thumbnail: null,
+        revision: newBoardId(),
+      };
       transaction.objectStore(BOARDS).put(info, id);
       transaction.objectStore(TEXTS).put(text.result, id);
       if (view.result) transaction.objectStore(VIEWS).put(view.result, id);

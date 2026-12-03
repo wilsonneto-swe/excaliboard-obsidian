@@ -13,7 +13,14 @@ import {
   type BoardInfo,
 } from '../web/boards';
 
-const board = (name: string, updated = 0): BoardInfo => ({ id: name, name, created: 0, updated, thumbnail: null });
+const board = (name: string, updated = 0): BoardInfo => ({
+  id: name,
+  name,
+  created: 0,
+  updated,
+  thumbnail: null,
+  revision: 'r',
+});
 
 describe('NAMES', () => {
   it('numbers a name a board has already, whatever the case', () => {

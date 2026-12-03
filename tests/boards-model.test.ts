@@ -88,7 +88,14 @@ async function storeWith(...boards: [name: string, text: string][]) {
   const store = memoryStore();
   let updated = 100;
   for (const [name, text] of boards.reverse()) {
-    const info: BoardInfo = { id: `id-${name}`, name, created: 1, updated: updated++, thumbnail: null };
+    const info: BoardInfo = {
+      id: `id-${name}`,
+      name,
+      created: 1,
+      updated: updated++,
+      thumbnail: null,
+      revision: `r-${name}`,
+    };
     await store.put(info.id, { info, text });
   }
   return store;
@@ -631,6 +638,17 @@ describe('TABS: two tabs, one browser', () => {
     };
     const again = await two.model.refresh();
     expect(again?.scene.elements[0]?.version).toBe((SAMPLE.elements[0]?.version ?? 1) + 3);
+  });
+
+  it("shows another tab's version saved within the same millisecond as this tab's", async () => {
+    const { one, two } = await twoTabs(); // their clocks read the same
+    const scene = parse((await one.store.board('id-A'))?.text ?? '');
+    two.model.changed('id-A', asScene(scene, 1), VIEW);
+    await two.model.flush();
+    one.model.changed('id-A', asScene(scene, 2), VIEW);
+    await one.model.flush(); // same edit time as tab two's save
+    const again = await two.model.refresh();
+    expect(again?.scene.elements[0]?.version).toBe((SAMPLE.elements[0]?.version ?? 1) + 2);
   });
 
   it("keeps this tab's change that the browser refused, rather than show another tab's", async () => {

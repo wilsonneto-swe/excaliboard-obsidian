@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { MIGRATED_NAME, memoryStore, openBrowserStore, withMemory, type BoardStore } from '../web/board-store';
 import type { BoardInfo } from '../web/boards';
 
-const info = (id: string, name = id): BoardInfo => ({ id, name, created: 1, updated: 2, thumbnail: null });
+const info = (id: string, name = id): BoardInfo => ({ id, name, created: 1, updated: 2, thumbnail: null, revision: 'r1' });
 const view = { scrollX: 10, scrollY: -20, zoom: 1.5 };
 
 beforeEach(() => {

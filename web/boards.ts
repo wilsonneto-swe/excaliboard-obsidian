@@ -17,6 +17,11 @@ export interface BoardInfo {
   updated: number;
   /** A small picture of it (a PNG data URL), or null until one is made. */
   thumbnail: string | null;
+  /**
+   * Changes with each save of its drawing, and only then (not with a new name or picture): how a tab tells that
+   * another one saved the drawing, even within the same millisecond.
+   */
+  revision: string;
 }
 
 export const NEW_BOARD_NAME = 'Untitled board';
