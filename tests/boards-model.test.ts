@@ -405,6 +405,24 @@ describe('PICTURE: a picture of each board', () => {
     expect(state().boards[0]?.thumbnail).toBe('data:image/png;base64,PICTURE');
   });
 
+  it('drops a picture being made when a newer one is asked for, before that one starts', async () => {
+    const { model, show, picture, state } = setup();
+    const board = await model.start();
+    const slow: ((url: string) => void)[] = [];
+    picture.mockImplementation(() => new Promise((resolve) => slow.push(resolve)));
+    show(board);
+    await vi.advanceTimersByTimeAsync(PICTURE_MS); // B: being made, slowly
+    model.changed(board.info.id, asScene(board.scene, 1), VIEW);
+    await vi.advanceTimersByTimeAsync(SAVE_MS); // C asked for: due in PICTURE_MS
+    slow[0]?.('data:image/png;base64,B'); // B finishes first
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state().boards[0]?.thumbnail).toBeNull();
+    await vi.advanceTimersByTimeAsync(PICTURE_MS);
+    slow[1]?.('data:image/png;base64,C');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state().boards[0]?.thumbnail).toBe('data:image/png;base64,C');
+  });
+
   it('stays as it was when making a new one fails', async () => {
     const { model, show, picture, state } = setup();
     const board = await model.start();

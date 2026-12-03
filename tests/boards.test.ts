@@ -60,6 +60,12 @@ describe('NAMES', () => {
     expect(cleanName(`${'y'.repeat(NAME_LIMIT - 4)}👍🏽`)).toBe(`${'y'.repeat(NAME_LIMIT - 4)}👍🏽`);
   });
 
+  it('names a copy "Untitled board copy" when no whole character of its board\'s name fits', () => {
+    const one = `a${'\u0301'.repeat(NAME_LIMIT - 5)}`; // a single character, 76 code units long
+    expect(copyName(one, [one])).toBe('Untitled board copy');
+    expect(cleanName(copyName(one, [one]))).toBe('Untitled board copy');
+  });
+
   it('cleans a name as typed, and refuses one with nothing left', () => {
     expect(cleanName('  Payments   service \n v2 ')).toBe('Payments service v2');
     expect(cleanName('x'.repeat(NAME_LIMIT + 10))).toHaveLength(NAME_LIMIT);

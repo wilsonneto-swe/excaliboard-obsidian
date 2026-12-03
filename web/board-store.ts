@@ -278,13 +278,36 @@ function combine(older: BoardChanges | undefined, newer: BoardChanges): BoardCha
   };
 }
 
+/** KEEP: what is still refused of `pending` once `written` is stored: what it didn't write. */
+function without(pending: BoardChanges | undefined, written: BoardChanges): BoardChanges | undefined {
+  if (!pending) return undefined;
+  let { info, fields } = pending;
+  if (info && written.info) {
+    if (!written.fields) info = undefined; // the whole record written
+    else if (fields) {
+      fields = fields.filter((field) => !written.fields?.includes(field));
+      if (!fields.length) info = undefined;
+    } // a whole record refused (a board added) waits for a save of its drawing
+  }
+  const view = written.view !== undefined ? undefined : pending.view;
+  const left: BoardChanges = {
+    ...(info ? { info } : {}),
+    ...(info && fields ? { fields } : {}),
+    ...(pending.text !== undefined ? { text: pending.text } : {}),
+    ...(view !== undefined ? { view } : {}),
+  };
+  return left.info || left.text !== undefined || left.view !== undefined ? left : undefined;
+}
+
 /**
  * KEEP: what `store` refused (its storage full), kept in memory while the page is open and read before what the store
  * has, so that a board the browser refused still opens, copies and downloads as it was drawn, and a board whose
  * deletion it refused stays deleted for the page (only: deleting it again later could delete what another tab saved
- * there since, so it shows again in the next visit). A board's refused writes are tried again with its next write, as one: a board
- * whose addition was refused is stored whole, drawing and all, by whatever write the store takes next. A board's
- * writes run one after another, each with what is refused when it starts: two at once would both replay the same.
+ * there since, so it shows again in the next visit). A board's refused writes are tried again with the next save of
+ * its drawing, as one write: a board whose addition was refused is stored whole, drawing and all, by it. Its other
+ * writes (a view, a name, a picture) go on their own and clear only what they wrote, so that a drawing counts as
+ * stored only when a save of a drawing stored it. A board's writes and reads run one after another, so that each
+ * starts from what is refused when it starts, and a read pairs a drawing and a view of the same moment.
  */
 export function withMemory(store: BoardStore): BoardStore {
   const refused = new Map<string, BoardChanges>();
@@ -312,21 +335,24 @@ export function withMemory(store: BoardStore): BoardStore {
       );
       return [...patched, ...added];
     },
-    async board(id) {
-      if (deleted.has(id)) return null;
-      const changes = refused.get(id);
-      const stored = await store.board(id);
-      const text = changes?.text ?? stored?.text;
-      if (text === undefined) return null;
-      return { text, view: changes?.view !== undefined ? changes.view : (stored?.view ?? null) };
+    board(id) {
+      return inTurn(id, async () => {
+        const stored = deleted.has(id) ? null : await store.board(id);
+        const changes = refused.get(id);
+        const text = changes?.text ?? stored?.text;
+        if (deleted.has(id) || text === undefined) return null;
+        return { text, view: changes?.view !== undefined ? changes.view : (stored?.view ?? null) };
+      });
     },
     put(id, changes) {
       return inTurn(id, async () => {
         deleted.delete(id);
-        const write = combine(refused.get(id), changes);
-        const stored = await store.put(id, write);
-        if (stored) refused.delete(id);
-        else refused.set(id, write);
+        const pending = refused.get(id);
+        const drawing = changes.text !== undefined; // a save of the drawing carries what is refused
+        const stored = await store.put(id, drawing ? combine(pending, changes) : changes);
+        const left = !stored ? combine(pending, changes) : drawing ? undefined : without(pending, changes);
+        if (left) refused.set(id, left);
+        else refused.delete(id);
         return stored;
       });
     },

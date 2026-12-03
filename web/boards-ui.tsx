@@ -292,7 +292,8 @@ export function BoardsPanel({ state, actions }: { state: BoardsState; actions: B
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key !== 'Escape' || !query || composing(event.nativeEvent)) return;
+              if (composing(event.nativeEvent)) return event.stopPropagation(); // the IME's, not the sidebar's
+              if (event.key !== 'Escape' || !query) return;
               event.stopPropagation(); // clears the search; the panel stays open
               setQuery('');
             }}
@@ -457,8 +458,9 @@ function NameField({ board, fresh, actions }: { board: BoardInfo; fresh: boolean
         typed.current = event.target.value;
       }}
       onKeyDown={(event) => {
-        // An IME's Enter or Escape picks or drops a candidate of the name being composed: it ends nothing here.
-        if (composing(event.nativeEvent)) return;
+        // An IME's Enter or Escape picks or drops a candidate of the name being composed: it ends nothing here, and
+        // reaches no listener of Excalidraw's (its sidebar closes at an Escape, taking the field with it).
+        if (composing(event.nativeEvent)) return event.stopPropagation();
         if (event.key === 'Enter') finish(true, true);
         else if (event.key === 'Escape') {
           event.stopPropagation(); // only the typing ends here; NAME decides whether the panel closes

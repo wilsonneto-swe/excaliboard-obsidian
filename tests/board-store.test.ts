@@ -167,15 +167,20 @@ describe('IndexedDB', () => {
 });
 
 describe('KEEP: what the browser refused, for the page', () => {
-  it('stores a board whose addition was refused whole, drawing and all, with the next write the store takes', async () => {
+  it('stores a board whose addition was refused whole, drawing and all, with the next save of its drawing', async () => {
     const full = memoryStore();
     const store = withMemory(full);
     full.full.value = true;
     expect(await store.put('a', { info: info('a', 'Imported'), text: 'drawing' })).toBe(false);
     full.full.value = false;
+    // A picture alone stores no record without its drawing; the board stays in memory, whole.
     expect(await store.put('a', { info: { ...info('a', 'Imported'), thumbnail: 'pic' }, fields: ['thumbnail'] })).toBe(true);
-    expect(await full.boards()).toEqual([{ ...info('a', 'Imported'), thumbnail: 'pic' }]);
-    expect(await full.board('a')).toEqual({ text: 'drawing', view: null });
+    expect(await full.boards()).toEqual([]);
+    expect(await store.board('a')).toEqual({ text: 'drawing', view: null });
+    expect((await store.boards()).map(({ name }) => name)).toEqual(['Imported']);
+    expect(await store.put('a', { info: { ...info('a', 'Imported'), updated: 7 }, fields: ['updated'], text: 'drawn' })).toBe(true);
+    expect(await full.boards()).toEqual([{ ...info('a', 'Imported'), updated: 7 }]);
+    expect(await full.board('a')).toEqual({ text: 'drawn', view: null });
   });
 
   it('stores a refused name with the next write the store takes, and shows other tabs’ changes meanwhile', async () => {
@@ -191,17 +196,47 @@ describe('KEEP: what the browser refused, for the page', () => {
     expect(await full.boards()).toEqual([{ ...info('a', 'Renamed here'), updated: 9, thumbnail: 'other tab' }]);
   });
 
-  it("stores a refused save with a later rename, keeping the save's edit time", async () => {
+  it("keeps a refused save waiting through a later rename, whose stale edit time it doesn't take", async () => {
     const full = memoryStore();
     await full.put('a', { info: info('a', 'Plan'), text: 'one' }); // edited at 2
     const store = withMemory(full);
     full.full.value = true;
     await store.put('a', { info: { ...info('a', 'Plan'), updated: 50 }, fields: ['updated'], text: 'two' });
     full.full.value = false;
-    // The page's record still has the edit time stored last (2): the rename names only the name.
+    // The page's record still has the edit time stored last (2): the rename names only the name, and goes alone.
     expect(await store.put('a', { info: info('a', 'Renamed'), fields: ['name'] })).toBe(true);
-    expect(await full.boards()).toEqual([{ ...info('a', 'Renamed'), updated: 50 }]);
-    expect(await full.board('a')).toEqual({ text: 'two', view: null });
+    expect(await full.boards()).toEqual([info('a', 'Renamed')]);
+    expect(await store.boards()).toEqual([{ ...info('a', 'Renamed'), updated: 50 }]); // the save, still waiting
+    expect(await store.board('a')).toEqual({ text: 'two', view: null });
+    // The next save of the drawing stores it, with what waited.
+    await store.put('a', { info: { ...info('a', 'Renamed'), updated: 60 }, fields: ['updated'], text: 'three' });
+    expect(await full.boards()).toEqual([{ ...info('a', 'Renamed'), updated: 60 }]);
+    expect(await full.board('a')).toEqual({ text: 'three', view: null });
+  });
+
+  it("doesn't store a refused drawing with a later view: only a save of a drawing stores one", async () => {
+    const full = memoryStore();
+    await full.put('a', { info: info('a'), text: 'A' });
+    const store = withMemory(full);
+    full.full.value = true;
+    await store.put('a', { text: 'B' });
+    full.full.value = false;
+    expect(await store.put('a', { view })).toBe(true);
+    expect(await full.board('a')).toEqual({ text: 'A', view }); // B still waits, as the page counts it unsaved
+    expect(await store.board('a')).toEqual({ text: 'B', view });
+  });
+
+  it('reads a drawing and a view of the same moment, after the writes before it', async () => {
+    const full = memoryStore();
+    await full.put('a', { info: info('a'), text: 'A' });
+    const store = withMemory(full);
+    full.full.value = true;
+    await store.put('a', { text: 'B' }); // refused
+    full.full.value = false;
+    const saving = store.put('a', { text: 'C', view });
+    const read = store.board('a'); // asked while C is being written
+    await saving;
+    expect(await read).toEqual({ text: 'C', view });
   });
 
   it('writes a board one write at a time, so that a view written with a drawing replays no older one', async () => {

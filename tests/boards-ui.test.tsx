@@ -130,6 +130,10 @@ describe('PANEL', () => {
     expect($('.excaliboard-boards__empty')?.textContent).toBe('No board\'s name has “nothing”.');
     const outside = vi.fn();
     document.addEventListener('keydown', outside);
+    act(() => {
+      search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }));
+    });
+    expect(search.value).toBe('nothing'); // an IME's Escape: neither the search nor the panel ends
     press(search, 'Escape');
     document.removeEventListener('keydown', outside);
     expect(search.value).toBe('');
@@ -227,12 +231,16 @@ describe('NAME: typing a board’s name', () => {
     expect(called.backToDrawing).not.toHaveBeenCalled(); // a board renamed from the panel: the panel stays
   });
 
-  it("leaves an IME's Enter and Escape to the name being composed", () => {
+  it("leaves an IME's Enter and Escape to the name being composed, and to no listener of Excalidraw's", () => {
     const called = panel(state({ renaming: { id: 'id-Plan', fresh: true } }));
+    const outside = vi.fn();
+    document.addEventListener('keydown', outside); // where Excalidraw's sidebar closes at an Escape
     for (const key of ['Enter', 'Escape'])
       act(() => {
         field().dispatchEvent(new KeyboardEvent('keydown', { key, isComposing: true, bubbles: true, cancelable: true }));
       });
+    document.removeEventListener('keydown', outside);
+    expect(outside).not.toHaveBeenCalled();
     act(() => {
       field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true }));
     });

@@ -303,19 +303,20 @@ export class BoardsModel {
 
   private schedulePicture(id: string, scene: Scene, fingerprint: string): void {
     this.pictured.set(id, fingerprint);
+    // A picture asked for earlier, made or being made, is dropped from now on: this one is newer.
+    const run = (this.pictureRuns.get(id) ?? 0) + 1;
+    this.pictureRuns.set(id, run);
     window.clearTimeout(this.pictureTimer);
     const due = (): void => {
       window.clearTimeout(this.pictureTimer);
       if (this.pictureDue === due) this.pictureDue = null;
-      void this.makePicture(id, scene);
+      void this.makePicture(id, scene, run);
     };
     this.pictureDue = due;
     this.pictureTimer = window.setTimeout(due, PICTURE_MS);
   }
 
-  private async makePicture(id: string, scene: Scene): Promise<void> {
-    const run = (this.pictureRuns.get(id) ?? 0) + 1;
-    this.pictureRuns.set(id, run);
+  private async makePicture(id: string, scene: Scene, run: number): Promise<void> {
     let thumbnail: string | null;
     try {
       thumbnail = await this.helpers.picture(scene);

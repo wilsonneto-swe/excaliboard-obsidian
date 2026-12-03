@@ -38,8 +38,14 @@ function cut(text: string, limit: number): string {
   return start;
 }
 
-/** NAMES: `name` and `suffix`, cut short to NAME_LIMIT characters at the end of `name`. */
-const fitted = (name: string, suffix: string): string => `${cut(name, NAME_LIMIT - suffix.length).trimEnd()}${suffix}`;
+/**
+ * NAMES: `name` and `suffix`, cut short to NAME_LIMIT characters at the end of `name`; "Untitled board" stands in for a
+ * name of which no whole character fits.
+ */
+function fitted(name: string, suffix: string): string {
+  const start = cut(name, NAME_LIMIT - suffix.length).trimEnd() || cut(NEW_BOARD_NAME, NAME_LIMIT - suffix.length);
+  return `${start}${suffix}`;
+}
 
 /** NAMES: `name`, or `name 2`, `name 3`... whichever no board has yet, whatever the case; `suffix` goes before the number. */
 export function uniqueName(name: string, taken: readonly string[], suffix = ''): string {
