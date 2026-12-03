@@ -249,16 +249,18 @@ export function memoryStore(): BoardStore & { readonly full: { value: boolean } 
 }
 
 /**
- * KEEP: two writes of one board as one, the newer's values first: a record write changes the fields either names, or
- * all of it when either names none.
+ * KEEP: two writes of one board as one, the newer's values first. Of the record, the newer write changes only the
+ * fields it names (all of them when it names none), over the older write's record; together they change the fields
+ * either names, or all of them when either names none.
  */
 function combine(older: BoardChanges | undefined, newer: BoardChanges): BoardChanges {
   if (!older) return newer;
-  const info = newer.info ?? older.info;
-  const fields =
-    older.info && newer.info
-      ? older.fields && newer.fields && [...new Set([...older.fields, ...newer.fields])]
-      : (newer.info ? newer.fields : older.fields);
+  let info = newer.info ?? older.info;
+  let fields = newer.info ? newer.fields : older.fields;
+  if (older.info && newer.info) {
+    info = mergeInfo(older.info, newer.info, newer.fields);
+    fields = older.fields && newer.fields && [...new Set([...older.fields, ...newer.fields])];
+  }
   const text = newer.text ?? older.text;
   const view = newer.view !== undefined ? newer.view : older.view;
   return {
@@ -273,13 +275,24 @@ function combine(older: BoardChanges | undefined, newer: BoardChanges): BoardCha
  * KEEP: what `store` refused (its storage full), kept in memory while the page is open and read before what the store
  * has, so that a board the browser refused still opens, copies and downloads as it was drawn, and a board whose
  * deletion it refused stays deleted. A board's refused writes are tried again with its next write, as one: a board
- * whose addition was refused is stored whole, drawing and all, by whatever write the store takes next.
+ * whose addition was refused is stored whole, drawing and all, by whatever write the store takes next. A board's
+ * writes run one after another, each with what is refused when it starts: two at once would both replay the same.
  */
 export function withMemory(store: BoardStore): BoardStore {
   const refused = new Map<string, BoardChanges>();
   const deleted = new Set<string>();
+  const queues = new Map<string, Promise<unknown>>();
+  /** Runs `write` once the board's writes before it are done. */
+  const inTurn = <T,>(id: string, write: () => Promise<T>): Promise<T> => {
+    const next = (queues.get(id) ?? Promise.resolve()).then(write);
+    const settled = next.catch(() => undefined);
+    queues.set(id, settled);
+    void settled.then(() => queues.get(id) === settled && queues.delete(id));
+    return next;
+  };
   const deleteAgain = (): void => {
-    for (const id of deleted) void store.remove(id).then((done) => done && deleted.delete(id));
+    for (const id of deleted)
+      void inTurn(id, () => store.remove(id)).then((done) => done && deleted.delete(id));
   };
   return {
     lasting: store.lasting,
@@ -303,21 +316,25 @@ export function withMemory(store: BoardStore): BoardStore {
       if (text === undefined) return null;
       return { text, view: changes?.view !== undefined ? changes.view : (stored?.view ?? null) };
     },
-    async put(id, changes) {
-      deleted.delete(id);
-      const before = refused.get(id);
-      const stored = await store.put(id, combine(before, changes));
-      if (!stored) refused.set(id, combine(refused.get(id), changes)); // with what is still refused, as it is now
-      else if (refused.get(id) === before) refused.delete(id); // else a write refused meanwhile waits its turn
-      if (stored && deleted.size) deleteAgain();
-      return stored;
+    put(id, changes) {
+      return inTurn(id, async () => {
+        deleted.delete(id);
+        const write = combine(refused.get(id), changes);
+        const stored = await store.put(id, write);
+        if (stored) refused.delete(id);
+        else refused.set(id, write);
+        if (stored && deleted.size) deleteAgain();
+        return stored;
+      });
     },
-    async remove(id) {
-      refused.delete(id);
-      const done = await store.remove(id);
-      if (done) deleted.delete(id);
-      else deleted.add(id);
-      return done;
+    remove(id) {
+      return inTurn(id, async () => {
+        refused.delete(id);
+        const done = await store.remove(id);
+        if (done) deleted.delete(id);
+        else deleted.add(id);
+        return done;
+      });
     },
     setting: (key) => store.setting(key),
     setSetting: (key, value) => store.setSetting(key, value),

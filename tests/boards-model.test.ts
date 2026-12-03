@@ -345,6 +345,30 @@ describe('PICTURE: a picture of each board', () => {
     expect(pictured).toEqual([(WELCOME.elements[0]?.version ?? 1) + 1]);
   });
 
+  it('is of the drawing a save stored, even when a newer one, refused later, came while it was stored', async () => {
+    const store = await storeWith(['A', SAMPLE_TEXT]);
+    const { model, show, picture } = setup(store);
+    const a = await model.start();
+    show(a);
+    await vi.advanceTimersByTimeAsync(PICTURE_MS);
+    picture.mockClear();
+    const slow = slowWrites(store);
+    model.changed('id-A', asScene(a.scene, 1), VIEW); // B
+    await vi.advanceTimersByTimeAsync(SAVE_MS); // B's write is under way...
+    expect(slow.held.length).toBeGreaterThan(0);
+    model.changed('id-A', asScene(a.scene, 2), VIEW); // ...when C is reported
+    for (const write of slow.held.splice(0)) write(); // B is stored
+    await vi.advanceTimersByTimeAsync(0);
+    store.full.value = true; // C will be refused
+    await vi.advanceTimersByTimeAsync(SAVE_MS);
+    await slow.release();
+    await vi.advanceTimersByTimeAsync(PICTURE_MS);
+    await slow.release();
+    expect(picture.mock.calls.map(([scene]) => scene.elements[0]?.version)).toEqual([
+      (SAMPLE.elements[0]?.version ?? 1) + 1,
+    ]);
+  });
+
   it('drops a picture that finished after a newer one was asked for', async () => {
     const { model, show, picture, state } = setup();
     const board = await model.start();

@@ -191,6 +191,31 @@ describe('KEEP: what the browser refused, for the page', () => {
     expect(await full.boards()).toEqual([{ ...info('a', 'Renamed here'), updated: 9, thumbnail: 'other tab' }]);
   });
 
+  it("stores a refused save with a later rename, keeping the save's edit time", async () => {
+    const full = memoryStore();
+    await full.put('a', { info: info('a', 'Plan'), text: 'one' }); // edited at 2
+    const store = withMemory(full);
+    full.full.value = true;
+    await store.put('a', { info: { ...info('a', 'Plan'), updated: 50 }, fields: ['updated'], text: 'two' });
+    full.full.value = false;
+    // The page's record still has the edit time stored last (2): the rename names only the name.
+    expect(await store.put('a', { info: info('a', 'Renamed'), fields: ['name'] })).toBe(true);
+    expect(await full.boards()).toEqual([{ ...info('a', 'Renamed'), updated: 50 }]);
+    expect(await full.board('a')).toEqual({ text: 'two', view: null });
+  });
+
+  it('writes a board one write at a time, so that a view written with a drawing replays no older one', async () => {
+    const full = memoryStore();
+    await full.put('a', { info: info('a'), text: 'A' });
+    const store = withMemory(full);
+    full.full.value = true;
+    await store.put('a', { text: 'B' }); // refused: B waits in memory
+    full.full.value = false;
+    expect(await Promise.all([store.put('a', { text: 'C' }), store.put('a', { view })])).toEqual([true, true]);
+    expect(await full.board('a')).toEqual({ text: 'C', view });
+    expect(await store.board('a')).toEqual({ text: 'C', view });
+  });
+
   it('keeps a board deleted for the page when the store refused the deletion, and deletes it again later', async () => {
     const full = memoryStore();
     await full.put('a', { info: info('a'), text: 'one' });
