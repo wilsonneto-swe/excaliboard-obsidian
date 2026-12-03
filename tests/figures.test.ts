@@ -159,6 +159,41 @@ describe('NAME', () => {
   });
 });
 
+describe('FIT', () => {
+  /** An element's box on the canvas, its points included. */
+  const bounds = (el: ExcalidrawElement) => {
+    const points = (get(el, 'points') as [number, number][] | undefined) ?? [[0, 0]];
+    const ys = points.map(([, y]) => el.y + y);
+    return { top: Math.min(el.y, ...ys), bottom: Math.max(el.y + (points.length > 1 ? 0 : el.height), ...ys) };
+  };
+
+  it('grows a database too small for its name, so the name stays inside the cylinder', () => {
+    const { elements } = build('database', { x: 0, y: 0, width: 40, height: 40 }, { ...STYLE, fontSize: 36 });
+    const [outline, , body, label] = elements as [
+      ExcalidrawElement,
+      ExcalidrawElement,
+      ExcalidrawElement,
+      ExcalidrawElement,
+    ];
+    expect(label.y + label.height).toBeLessThanOrEqual(body.y + body.height);
+    expect(body.y + body.height).toBeCloseTo(bounds(outline).bottom, 0); // the cylinder ends where its body ends
+    expect(body.y + body.height).toBeGreaterThan(40);
+  });
+
+  it("gives a narrow table's header the lines its name needs, with the columns right under it", () => {
+    const { elements } = build('table', { x: 0, y: 0, width: 80, height: 80 }, { ...STYLE, fontSize: 36 });
+    const [columns, columnsLabel, header, headerLabel] = elements as [
+      ExcalidrawElement,
+      ExcalidrawElement,
+      ExcalidrawElement,
+      ExcalidrawElement,
+    ];
+    expect(headerLabel.y + headerLabel.height).toBeLessThanOrEqual(header.y + header.height);
+    expect(columns.y).toBeCloseTo(header.y + header.height);
+    expect(columnsLabel.y + columnsLabel.height).toBeLessThanOrEqual(columns.y + columns.height);
+  });
+});
+
 describe('STYLE', () => {
   it("draws every visible stroke in the editor's current style", () => {
     for (const kind of FIGURE_KINDS)

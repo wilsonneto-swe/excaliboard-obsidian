@@ -5,7 +5,8 @@
  *  - FILES: the page owns no file, so Excalidraw's own Open, Save to and Cmd/Ctrl+S are there (fileActions), which
  *    read and write .excalidraw files in the plain JSON the plugin writes, and its image export.
  *  - KEEP: the drawing in progress is kept in the browser and comes back on the next visit (web/drawing.ts). A change
- *    is kept a moment later, and at once when the page is hidden or closed.
+ *    is kept a moment later, and at once when the page is hidden or closed; if the browser stops keeping it, a toast
+ *    says to save it to a file.
  *  - THEME: the system's light or dark theme, followed as it changes.
  *  - LINKS: web addresses open in a new tab; a note link says where it opens (web/drawing.ts).
  */
@@ -14,8 +15,8 @@ import '../src/styles.css';
 import './page.css';
 import { mountEditor, serializeAsJSON, type EditorHandle, type Scene } from '../src/editor';
 import { sceneFingerprint, type SceneData } from '../src/scene';
-import { linkTarget, startingDrawing } from './drawing';
-import { keepText, keepView, readKept } from './drawing-store';
+import { Keeper, linkTarget, startingDrawing } from './drawing';
+import { browserStore, readKept } from './drawing-store';
 import welcome from './welcome.excalidraw';
 
 /** KEEP: how long changes gather before the drawing is kept. */
@@ -30,24 +31,20 @@ async function start(): Promise<void> {
   document.body.classList.toggle('theme-dark', dark.matches);
 
   let latest: Scene | null = null;
-  let keptFingerprint: string | null = null;
-  let keptView = '';
   let timer = 0;
+  const keeper = new Keeper(browserStore, () =>
+    handle.toast(
+      "This browser isn't keeping your drawing (its storage may be full): save it with Save to... in the menu.",
+    ),
+  );
   // KEEP: the drawing when it changed since it was last kept, and the view when it moved.
   const keep = (): void => {
     window.clearTimeout(timer);
     const current = latest;
     if (!current) return;
     const fingerprint = sceneFingerprint(current.elements, current.files, current.appState);
-    if (fingerprint !== keptFingerprint) {
-      keptFingerprint = fingerprint;
-      void keepText(serializeAsJSON(current.elements, current.appState, current.files, 'local'));
-    }
-    const viewState = handle.getViewState();
-    if (viewState && JSON.stringify(viewState) !== keptView) {
-      keptView = JSON.stringify(viewState);
-      void keepView(viewState);
-    }
+    const text = (): string => serializeAsJSON(current.elements, current.appState, current.files, 'local');
+    void keeper.keep(fingerprint, text, handle.getViewState());
   };
 
   const handle: EditorHandle = mountEditor(container, {

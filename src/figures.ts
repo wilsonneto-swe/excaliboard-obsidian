@@ -14,6 +14,9 @@
  *  - NAME: a database's or a topic's name is the label of its body, a table's the label of its header (its columns are
  *    the label of the box below). The other figures have their name under them, a centred text that grows downwards. A
  *    new figure is named after its kind ("Database"), which figure-tools.tsx selects for typing over.
+ *  - FIT: Excalidraw grows a box whose label doesn't fit it, which would leave the label outside the rest of a figure
+ *    (a small database, a large font): a figure is built again, taller or wider by what its boxes grew, until its
+ *    names fit.
  *  - STYLE: a new figure takes the editor's current stroke, fill, sloppiness, opacity and font, as a new rectangle does.
  *  - STABLE: a figure being dragged to size is built again for each box with the same seeds, so its hand-drawn
  *    strokes don't change while it grows. Its elements get new ids each time: Excalidraw remembers the height a box
@@ -160,6 +163,8 @@ class Builder {
     readonly box: Box,
     readonly style: FigureStyle,
     readonly seeds: FigureSeeds,
+    /** FIT: what a table's header needs over its usual height, for a name on more than one line. */
+    readonly headerExtra = 0,
   ) {
     this.groupId = seeds.newId();
   }
@@ -338,7 +343,7 @@ const DRAW: Record<FigureKind, (b: Builder, width: number, height: number) => vo
   // A header with the table's name over a box that lists its columns, both sharp so they meet edge to edge. The header
   // holds one line of its font (whose line height is at most 1.35) and the padding Excalidraw keeps around a label.
   table(b, w, h) {
-    const header = Math.min(h / 2, Math.round(b.style.fontSize * 1.35 + 13));
+    const header = Math.min(h / 2, Math.round(b.style.fontSize * 1.35 + 13)) + b.headerExtra;
     b.rectangle(
       'columns',
       { x: 0, y: header, width: w, height: h - header },
@@ -403,9 +408,28 @@ const DRAW: Record<FigureKind, (b: Builder, width: number, height: number) => vo
 
 /** The figure of `kind` in `box`, in `style`; the same `seeds` give the same strokes (STABLE). */
 export function buildFigure(kind: FigureKind, box: Box, style: FigureStyle, seeds: FigureSeeds): Figure {
-  const builder = new Builder(box, style, seeds);
-  DRAW[kind](builder, box.width, box.height);
-  const converted = convertToExcalidrawElements(builder.skeletons, { regenerateIds: false });
+  let builder = new Builder(box, style, seeds);
+  let fitted = box;
+  for (let attempt = 1; ; attempt++) {
+    DRAW[kind](builder, fitted.width, fitted.height);
+    const converted = convertToExcalidrawElements(builder.skeletons, { regenerateIds: false });
+    // FIT: how much Excalidraw grew each box to hold its label (for the database's and the topic's body or the
+    // table's header, role "body"; for the table's columns, "columns").
+    const grown = (role: string, side: 'width' | 'height'): number => {
+      const planned = builder.skeletons.find((skeleton) => skeleton.id === builder.id(role));
+      const built = converted.find((el) => el.id === builder.id(role));
+      return planned && built ? Math.max(0, built[side] - ((planned as Partial<Box>)[side] ?? 0)) : 0;
+    };
+    const [body, columns] = [grown('body', 'height'), grown('columns', 'height')];
+    const wider = Math.max(grown('body', 'width'), grown('columns', 'width'));
+    if (attempt === 4 || body + columns + wider < 0.5) return finish(builder, converted, box);
+    fitted = { ...fitted, width: fitted.width + wider, height: fitted.height + body + columns };
+    builder = new Builder(fitted, style, seeds, kind === 'table' ? builder.headerExtra + body : 0);
+  }
+}
+
+/** A built figure's elements in their order, with the name under a figure centred on it. */
+function finish(builder: Builder, converted: readonly ExcalidrawElement[], box: Box): Figure {
   // Excalidraw lists a box's label at the end; it belongs right after its box, as Excalidraw puts it when you type one.
   const labels = new Map(
     converted.flatMap((el) => (el.type === 'text' && el.containerId ? [[el.containerId, el] as const] : [])),

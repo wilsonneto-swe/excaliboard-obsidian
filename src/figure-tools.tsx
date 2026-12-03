@@ -150,7 +150,7 @@ function FigureIcon({ kind }: { kind: FigureKind }) {
  * digit in the corner, or else its letter, as Excalidraw's own show theirs. A key with Shift is in the tooltip only:
  * the corner holds one character, and the letter alone is Excalidraw's.
  */
-function FigureButton(props: { kind: FigureKind; checked: boolean; onSelect: () => void }) {
+function FigureButton(props: { kind: FigureKind; group: string; checked: boolean; onSelect: () => void }) {
   const { title } = FIGURES[props.kind];
   const { letter, shift, digit } = SHORTCUTS[props.kind];
   return (
@@ -158,7 +158,7 @@ function FigureButton(props: { kind: FigureKind; checked: boolean; onSelect: () 
       <input
         className="ToolIcon_type_radio ToolIcon_size_medium"
         type="radio"
-        name="excaliboard-figure"
+        name={props.group}
         aria-label={title}
         aria-keyshortcuts={[shift ? `Shift+${letter}` : letter, digit].filter(Boolean).join(' ')}
         data-testid={`toolbar-${props.kind}`}
@@ -292,9 +292,19 @@ interface Placing {
   seeds: FigureSeeds;
   figure: Figure | null;
   dragged: boolean;
+  /** Cmd/Ctrl was held as the pointer went down: a click places the figure off the grid, as Excalidraw does. */
+  free: boolean;
 }
 
+/** How many editors have figure tools, to name each one's radio group. */
+let editors = 0;
+
 export class FigureTools {
+  /**
+   * TOOLBAR: the radio group of this editor's buttons. A page holds every open drawing's editor, and one group for all
+   * of them would untick a figure in one drawing when another drawing's figure is picked.
+   */
+  private readonly group = `excaliboard-figures-${++editors}`;
   private placing: Placing | null = null;
   /** NAME: the figure whose name is open, or about to be; `editing` once Excalidraw opened it. */
   private naming: { figure: Figure; editing: boolean } | null = null;
@@ -316,7 +326,13 @@ export class FigureTools {
     const state = this.getApi()?.getAppState();
     const active = figureOf(state?.activeTool);
     const button = (kind: FigureKind) => (
-      <FigureButton key={kind} kind={kind} checked={active === kind} onSelect={() => this.select(kind)} />
+      <FigureButton
+        key={kind}
+        kind={kind}
+        group={this.group}
+        checked={active === kind}
+        onSelect={() => this.select(kind)}
+      />
     );
     if (value === 'diamond') return <Fragment key={value}>{button('database')}</Fragment>;
     const buttons = state ? buttonsAfterDatabase(state.width, state.height) : AFTER_DATABASE.length;
@@ -382,6 +398,7 @@ export class FigureTools {
     this.placing = {
       kind,
       origin: { x, y },
+      free: pointerDownState.withCmdOrCtrl,
       style: styleOf(api.getAppState()),
       seeds: new FigureSeeds(),
       figure: null,
@@ -423,7 +440,7 @@ export class FigureTools {
     if (!api) return;
     if (!placing.dragged) {
       const { x, y } = placing.origin;
-      this.place(placing, boxAt(placing.kind, x, y, gridOf(api.getAppState(), false)));
+      this.place(placing, boxAt(placing.kind, x, y, gridOf(api.getAppState(), placing.free)));
     }
     if (placing.figure && !activeTool.locked) this.openName(placing.figure);
   };

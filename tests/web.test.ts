@@ -1,13 +1,13 @@
 // The web version's drawing (web/drawing.ts) and its welcome drawing: which drawing a visit starts with, what a link
 // on a shape does, and a welcome drawing that opens as it is and lists the figures' real keys.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { checkScene } from '../src/editor';
 import { SOURCE } from '../src/constants';
 import { keysOf } from '../src/figure-tools';
 import { FIGURES, FIGURE_KINDS } from '../src/figures';
 import { parseScene, type SceneData } from '../src/scene';
-import { linkTarget, startingDrawing } from '../web/drawing';
+import { Keeper, linkTarget, startingDrawing, type DrawingStore } from '../web/drawing';
 
 const WELCOME_TEXT = readFileSync('web/welcome.excalidraw', 'utf8');
 const parsed = parseScene(WELCOME_TEXT);
@@ -35,6 +35,48 @@ describe('KEEP: the drawing a visit starts with', () => {
     } as unknown as SceneData;
     for (const text of ['{"type": "excalidraw", "elements": [', JSON.stringify(unknown), '"nothing"'])
       expect(startingDrawing({ text, view: null }, WELCOME).scene, text).toBe(WELCOME);
+  });
+});
+
+describe('KEEP: keeping the drawing as it changes', () => {
+  /** A store that records what it was given and stores it unless told it is full. */
+  const fakeStore = () => {
+    const writes: string[] = [];
+    let full = false;
+    const store: DrawingStore = {
+      text: (text) => (writes.push(`text:${text}`), Promise.resolve(!full)),
+      view: (view) => (writes.push(`view:${view.zoom}`), Promise.resolve(!full)),
+    };
+    return { store, writes, fill: (value: boolean) => (full = value) };
+  };
+  const view = (zoom: number) => ({ scrollX: 0, scrollY: 0, zoom });
+
+  it('writes the drawing when it changed and the view when it moved, nothing else', async () => {
+    const { store, writes } = fakeStore();
+    const keeper = new Keeper(store, () => {});
+    await keeper.keep('a', () => 'A', view(1));
+    await keeper.keep('a', () => 'A', view(1)); // nothing changed
+    await keeper.keep('a', () => 'A', view(2)); // scrolled or zoomed: the view only
+    await keeper.keep('b', () => 'B', view(2)); // an edit: the drawing only
+    expect(writes).toEqual(['text:A', 'view:1', 'view:2', 'text:B']);
+  });
+
+  it('counts a write the browser refused as not kept: tries again, and warns once until a write succeeds', async () => {
+    const { store, writes, fill } = fakeStore();
+    const warn = vi.fn();
+    const keeper = new Keeper(store, warn);
+    fill(true);
+    await keeper.keep('a', () => 'A', null);
+    await keeper.keep('a', () => 'A', null); // the same drawing, written again: it wasn't kept
+    expect(writes).toEqual(['text:A', 'text:A']);
+    expect(warn).toHaveBeenCalledOnce();
+    fill(false);
+    await keeper.keep('a', () => 'A', null);
+    await keeper.keep('a', () => 'A', null);
+    expect(writes).toHaveLength(3); // kept now, so not written again
+    fill(true);
+    await keeper.keep('b', () => 'B', null);
+    expect(warn).toHaveBeenCalledTimes(2); // a new failure after a success warns again
   });
 });
 
