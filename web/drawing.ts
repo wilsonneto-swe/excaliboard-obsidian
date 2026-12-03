@@ -49,6 +49,11 @@ export class Keeper {
     return fingerprint === this.keptFingerprint;
   }
 
+  /** Resolves once the keeping asked for so far is done. */
+  idle(): Promise<void> {
+    return this.last;
+  }
+
   /**
    * Keeps the drawing if it changed since it was last kept (`text` makes it), and the view if it moved, once the
    * keeping before it is done.

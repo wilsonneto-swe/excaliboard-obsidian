@@ -4,7 +4,11 @@
  *  - FIRST: a first visit opens the welcome drawing, as the board "Welcome"; a later visit opens the board last open.
  *  - SAVE: the open board is saved a moment after each change (Keeper, web/drawing.ts), and its edit time moves with
  *    it, so the list keeps the boards most recently edited first. The first report of a board just opened is how it
- *    was saved: opening a board isn't an edit. Before another board opens, the open one is saved.
+ *    was saved: opening a board isn't an edit. Before another board opens, the open one is saved, with the changes
+ *    reported while it saves: everything that has to wait (reading the next board, storing a new one) is done first,
+ *    so that nothing is reported between its last save and the switch. What the browser refuses to store stays in
+ *    memory while the page is open (withMemory), so the board still opens, copies and downloads as it was drawn.
+ *  - DELETE: the open board's saves already started are done before it is deleted, and none starts after.
  *  - UNREADABLE: a board whose drawing this Excalidraw doesn't open as it is stays as it was, in the list, and doesn't
  *    open (opening it empty would overwrite it at the first edit): its menu still downloads it.
  *  - PICTURE: a board's picture is made from its drawing as last saved, once its changes stop for a moment, and at
@@ -16,7 +20,7 @@
  */
 import type { Scene, ViewState } from '../src/editor';
 import { EMPTY_SCENE, parseScene, sceneFingerprint, type SceneData } from '../src/scene';
-import type { BoardStore } from './board-store';
+import { withMemory, type BoardStore } from './board-store';
 import { NEW_BOARD_NAME, byRecent, cleanName, copyName, newBoardId, uniqueName, type BoardInfo } from './boards';
 import { Keeper, sceneOf } from './drawing';
 
@@ -67,6 +71,8 @@ export interface DrawingFile {
 export const WELCOME_NAME = 'Welcome';
 /** SAVE: how long changes gather before they are saved; PICTURE: how long they stop before a picture is made. */
 export const SAVE_MS = 800;
+/** SAVE: how many times a flush saves again for changes reported while it saved, before it lets them wait. */
+const FLUSH_ROUNDS = 10;
 export const PICTURE_MS = 2000;
 export const STORAGE_WARNING =
   "This browser isn't keeping your boards (its storage may be full): download the ones you need from the boards panel.";
@@ -85,6 +91,7 @@ function emptyScene(): SceneData {
 }
 
 export class BoardsModel {
+  private readonly store: BoardStore;
   private state: BoardsState;
   private readonly listeners = new Set<() => void>();
   private keeper: Keeper | null = null;
@@ -96,10 +103,11 @@ export class BoardsModel {
   private pictureDue: (() => void) | null = null;
 
   constructor(
-    private readonly store: BoardStore,
+    store: BoardStore,
     private readonly welcome: SceneData,
     private readonly helpers: BoardsHelpers,
   ) {
+    this.store = withMemory(store);
     this.state = {
       boards: [],
       current: '',
@@ -207,7 +215,6 @@ export class BoardsModel {
 
   /** Opens a board, after saving the open one; null (and a warning) when it doesn't open (UNREADABLE). */
   async openBoard(id: string): Promise<OpenBoard | null> {
-    await this.flush();
     const info = this.find(id);
     if (!info) return null;
     const kept = await this.read(id);
@@ -215,7 +222,8 @@ export class BoardsModel {
       this.helpers.warn(`"${info.name}" doesn't open in this version of Excalidraw: download it from its menu.`);
       return null;
     }
-    return this.enter(info, kept.scene, kept.view);
+    await this.flush();
+    return this.enter(this.find(id) ?? info, kept.scene, kept.view);
   }
 
   /** SAVE: the editor's report of a change to board `id` (scroll and selection included). */
@@ -235,10 +243,17 @@ export class BoardsModel {
     this.saveTimer = window.setTimeout(() => void this.save(), SAVE_MS);
   }
 
-  /** SAVE: saves the open board's last change now (before another board opens, or the page goes). */
+  /**
+   * SAVE: saves the open board's last change now (before another board opens, or the page goes), and again for the
+   * changes reported while it saved.
+   */
   async flush(): Promise<void> {
-    window.clearTimeout(this.saveTimer);
-    await this.save();
+    for (let round = 0; round < FLUSH_ROUNDS; round++) {
+      window.clearTimeout(this.saveTimer);
+      const latest = this.latest;
+      await this.save();
+      if (this.latest === latest) return;
+    }
   }
 
   private async save(): Promise<void> {
@@ -253,7 +268,7 @@ export class BoardsModel {
     const info = this.find(id);
     if (!info) return false;
     const updated = this.helpers.now();
-    const stored = await this.store.put(id, { info: { ...info, updated }, text });
+    const stored = await this.store.put(id, { info: { ...info, updated }, fields: ['updated'], text });
     const now = this.find(id); // its name may have changed meanwhile
     if (stored && now) {
       this.replace({ ...now, updated });
@@ -282,7 +297,7 @@ export class BoardsModel {
     }
     const info = this.find(id);
     if (!info || info.thumbnail === thumbnail) return;
-    if (await this.store.put(id, { info: { ...info, thumbnail } })) {
+    if (await this.store.put(id, { info: { ...info, thumbnail }, fields: ['thumbnail'] })) {
       const now = this.find(id);
       if (now) this.replace({ ...now, thumbnail });
     }
@@ -290,9 +305,9 @@ export class BoardsModel {
 
   /** A new empty board, open. */
   async create(): Promise<OpenBoard> {
-    await this.flush();
     const info = this.newInfo(uniqueName(NEW_BOARD_NAME, this.names()));
     await this.add(info, EMPTY_SCENE);
+    await this.flush();
     return this.enter(info, emptyScene(), null);
   }
 
@@ -329,7 +344,9 @@ export class BoardsModel {
     const source = this.open;
     const made = source ? await this.copy(source) : null;
     const scene = made && sceneOf(made.text);
-    return made && scene ? this.enter(made.info, scene, made.view) : null;
+    if (!made || !scene) return null;
+    await this.flush(); // the changes reported since the copy stay the original's
+    return this.enter(made.info, scene, made.view);
   }
 
   /** Gets a board's name ready to type; `fresh` for a board just made and opened. */
@@ -349,22 +366,26 @@ export class BoardsModel {
     if (!info || !name || name === info.name) return;
     const renamed = { ...info, name };
     this.replace(renamed);
-    if (!(await this.store.put(id, { info: renamed }))) this.helpers.warn(STORAGE_WARNING);
+    if (!(await this.store.put(id, { info: renamed, fields: ['name'] }))) this.helpers.warn(STORAGE_WARNING);
   }
 
   /** ALWAYS-ONE: deletes a board; when it was the open one, the board to open in its place. */
   async remove(id: string): Promise<OpenBoard | null> {
     const wasOpen = id === this.state.current;
     if (wasOpen) {
+      // DELETE: its reports are dropped from now on, and the saves it started are done before it goes.
       window.clearTimeout(this.saveTimer);
+      const keeper = this.keeper;
+      this.keeper = null;
       this.latest = null;
-      this.keeper = null; // nothing more of it is saved
+      await keeper?.idle();
     }
-    if (!(await this.store.remove(id))) this.helpers.warn(STORAGE_WARNING);
+    // From now on, a save or a picture still to come finds no board to write.
     this.update({
       boards: this.state.boards.filter((board) => board.id !== id),
       renaming: this.state.renaming?.id === id ? null : this.state.renaming,
     });
+    if (!(await this.store.remove(id))) this.helpers.warn(STORAGE_WARNING);
     return wasOpen ? this.enterFirst(this.state.boards) : null;
   }
 
@@ -422,7 +443,9 @@ export class BoardsModel {
     const unsaved = latest !== null && !keeper?.isKept(latest.fingerprint);
     if (!open || !storedOpen || storedOpen.updated === open.updated || unsaved) return null;
     const kept = await this.read(storedOpen.id);
-    return kept && this.enter(storedOpen, kept.scene, kept.view);
+    // A change of this tab's reported meanwhile stands, and is saved at its turn.
+    if (!kept || this.latest !== latest || this.state.current !== storedOpen.id) return null;
+    return this.enter(storedOpen, kept.scene, kept.view);
   }
 
   setPanel(open: boolean): void {

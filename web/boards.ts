@@ -3,7 +3,9 @@
  *  - A board is one drawing with a name, kept in the browser (web/board-store.ts) and saved as it changes
  *    (web/boards-model.ts). The list shows the most recently edited first.
  *  - NAMES: a new board is "Untitled board", a copy "<name> copy", each made unique with a number ("Untitled board 2",
- *    "Plan copy 3"), as file managers do. A name is trimmed, its spaces collapsed, and kept to NAME_LIMIT characters.
+ *    "Plan copy 3"), as file managers do. A name is trimmed, its spaces collapsed, and kept to NAME_LIMIT characters;
+ *    a name made here is too, its end cut short to leave room for " copy" and the number, so that it stays unique as
+ *    the name field takes it.
  */
 
 export interface BoardInfo {
@@ -19,16 +21,21 @@ export interface BoardInfo {
 export const NEW_BOARD_NAME = 'Untitled board';
 export const NAME_LIMIT = 80;
 
-/** NAMES: `name`, or `name 2`, `name 3`... whichever no board has yet, whatever the case. */
-export function uniqueName(name: string, taken: readonly string[]): string {
+/** NAMES: `name` and `suffix`, cut short to NAME_LIMIT characters at the end of `name`. */
+const fitted = (name: string, suffix: string): string => `${name.slice(0, NAME_LIMIT - suffix.length).trimEnd()}${suffix}`;
+
+/** NAMES: `name`, or `name 2`, `name 3`... whichever no board has yet, whatever the case; `suffix` goes before the number. */
+export function uniqueName(name: string, taken: readonly string[], suffix = ''): string {
   const names = new Set(taken.map((other) => other.toLowerCase()));
-  if (!names.has(name.toLowerCase())) return name;
-  for (let n = 2; ; n++) if (!names.has(`${name} ${n}`.toLowerCase())) return `${name} ${n}`;
+  for (let n = 1; ; n++) {
+    const candidate = fitted(name, n === 1 ? suffix : `${suffix} ${n}`);
+    if (!names.has(candidate.toLowerCase())) return candidate;
+  }
 }
 
 /** NAMES: the name of a copy: "Plan copy", then "Plan copy 2", and a copy of "Plan copy" is "Plan copy 2" too. */
 export function copyName(name: string, taken: readonly string[]): string {
-  return uniqueName(`${name.replace(/ copy( \d+)?$/, '')} copy`, taken);
+  return uniqueName(name.replace(/ copy( \d+)?$/, ''), taken, ' copy');
 }
 
 /** NAMES: a name as typed, cleaned up, or null when nothing is left of it. */

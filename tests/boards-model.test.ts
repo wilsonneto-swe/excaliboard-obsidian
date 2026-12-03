@@ -67,6 +67,22 @@ function setup(store = memoryStore()) {
   };
 }
 
+/** Holds back the store's writes until `release`, as a busy browser would: each resolves at its turn. */
+function slowWrites(store: ReturnType<typeof memoryStore>) {
+  const held: (() => void)[] = [];
+  const put = store.put.bind(store);
+  store.put = (id, changes) => new Promise((resolve) => held.push(() => resolve(put(id, changes))));
+  return {
+    held,
+    release: async () => {
+      for (let round = 0; round < 20; round++) {
+        for (const write of held.splice(0)) write();
+        await vi.advanceTimersByTimeAsync(0);
+      }
+    },
+  };
+}
+
 /** A store with boards in it already, the first one most recently edited. */
 async function storeWith(...boards: [name: string, text: string][]) {
   const store = memoryStore();
@@ -182,6 +198,49 @@ describe('SAVE: the open board as it changes', () => {
     await vi.advanceTimersByTimeAsync(SAVE_MS);
     expect(parse((await store.board('id-A'))?.text ?? '').elements[0]?.version).toBe((SAMPLE.elements[0]?.version ?? 1) + 1);
     expect((await store.board('id-B'))?.text).toBe(SAMPLE_TEXT);
+  });
+
+  it('keeps a change the browser refused for the page: the board opens and downloads as it was drawn', async () => {
+    const store = await storeWith(['A', SAMPLE_TEXT], ['B', SAMPLE_TEXT]);
+    const { model, show } = setup(store);
+    const a = await model.start();
+    show(a);
+    store.full.value = true;
+    model.changed('id-A', asScene(a.scene, 4), VIEW);
+    await model.openBoard('id-B'); // A's change wasn't stored...
+    const again = await model.openBoard('id-A'); // ...but it is still there
+    const edited = (SAMPLE.elements[0]?.version ?? 1) + 4;
+    expect(again?.scene.elements[0]?.version).toBe(edited);
+    expect(parse((await model.download('id-A'))?.text ?? '').elements[0]?.version).toBe(edited);
+    expect(parse((await store.board('id-A'))?.text ?? '').elements[0]?.version).toBe(SAMPLE.elements[0]?.version);
+  });
+
+  it('keeps a board the browser refused to add, for the page', async () => {
+    const store = await storeWith(['A', SAMPLE_TEXT]);
+    const { model, names } = setup(store);
+    await model.start();
+    store.full.value = true;
+    const { opened } = await model.importDrawings([{ name: 'Big.excalidraw', text: SAMPLE_TEXT }]);
+    await model.openBoard('id-A');
+    expect(names()).toContain('Big');
+    expect((await model.openBoard(opened?.info.id ?? ''))?.info.name).toBe('Big');
+    expect((await model.download(opened?.info.id ?? ''))?.name).toBe('Big');
+  });
+
+  it('saves, before another board opens, the changes reported while the open one saves', async () => {
+    const store = await storeWith(['A', SAMPLE_TEXT], ['B', SAMPLE_TEXT]);
+    const { model, show } = setup(store);
+    const slow = slowWrites(store);
+    const a = await model.start();
+    show(a);
+    model.changed('id-A', asScene(a.scene, 1), VIEW);
+    const opening = model.openBoard('id-B');
+    await vi.advanceTimersByTimeAsync(0); // A's first save is under way...
+    expect(slow.held.length).toBeGreaterThan(0);
+    model.changed('id-A', asScene(a.scene, 2), VIEW); // ...when a newer change comes
+    await slow.release();
+    expect((await opening)?.info.name).toBe('B');
+    expect(parse((await store.board('id-A'))?.text ?? '').elements[0]?.version).toBe((SAMPLE.elements[0]?.version ?? 1) + 2);
   });
 
   it('says when the browser refuses to keep a change, and warns once', async () => {
@@ -316,6 +375,25 @@ describe('the panel’s actions', () => {
     expect(await store.boards()).toHaveLength(1);
   });
 
+  it('DELETE: a save under way when the open board is deleted is done first, and brings nothing back', async () => {
+    const store = await storeWith(['A', SAMPLE_TEXT], ['B', SAMPLE_TEXT]);
+    const { model, show } = setup(store);
+    const slow = slowWrites(store);
+    const a = await model.start();
+    show(a);
+    model.changed('id-A', asScene(a.scene, 1), VIEW);
+    await vi.advanceTimersByTimeAsync(SAVE_MS); // its save is under way
+    expect(slow.held.length).toBeGreaterThan(0);
+    model.changed('id-A', asScene(a.scene, 2), VIEW); // and another is due
+    const removing = model.remove('id-A');
+    await slow.release();
+    await vi.advanceTimersByTimeAsync(SAVE_MS + PICTURE_MS);
+    await slow.release();
+    expect((await removing)?.info.name).toBe('B');
+    expect(await store.board('id-A')).toBeNull();
+    expect((await store.boards()).map(({ name }) => name)).toEqual(['B']);
+  });
+
   it("Delete: the open board isn't saved again after it is gone", async () => {
     const store = await storeWith(['A', SAMPLE_TEXT], ['B', SAMPLE_TEXT]);
     const { model, show } = setup(store);
@@ -396,6 +474,35 @@ describe('TABS: two tabs, one browser', () => {
     one.model.changed('id-A', asScene(scene, 7), VIEW);
     await one.model.flush();
     expect(await two.model.refresh()).toBeNull(); // saved now: tab two's change stands
+  });
+
+  it("keeps another tab's new name when this one saves, and a picture keeps the edit time", async () => {
+    const { one, two } = await twoTabs();
+    await one.model.rename('id-A', 'Renamed in one');
+    const scene = parse((await two.store.board('id-A'))?.text ?? '');
+    two.tick(5000);
+    two.model.changed('id-A', asScene(scene, 1), VIEW);
+    await two.model.flush(); // tab two still calls it "A"
+    const [stored] = (await one.store.boards()).filter(({ id }) => id === 'id-A');
+    expect(stored?.name).toBe('Renamed in one');
+    expect(stored?.updated).toBe(1_005_000);
+    one.tick(1000);
+    await vi.advanceTimersByTimeAsync(PICTURE_MS); // tab one's picture of A, with its older edit time
+    const [after] = (await one.store.boards()).filter(({ id }) => id === 'id-A');
+    expect(after?.updated).toBe(1_005_000);
+    expect(after?.name).toBe('Renamed in one'); // tab two's picture, too, wrote only its picture
+    expect(after?.thumbnail).toBe('data:image/png;base64,PICTURE');
+  });
+
+  it("keeps another tab's later edit when this one renames the board", async () => {
+    const { one, two } = await twoTabs();
+    const scene = parse((await two.store.board('id-A'))?.text ?? '');
+    two.tick(5000);
+    two.model.changed('id-A', asScene(scene, 1), VIEW);
+    await two.model.flush();
+    await one.model.rename('id-A', 'Renamed in one'); // tab one still has A's older edit time
+    const [stored] = (await one.store.boards()).filter(({ id }) => id === 'id-A');
+    expect(stored).toMatchObject({ name: 'Renamed in one', updated: 1_005_000 });
   });
 
   it("keeps this tab's change that the browser refused, rather than show another tab's", async () => {

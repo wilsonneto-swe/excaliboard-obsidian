@@ -32,6 +32,18 @@ describe('NAMES', () => {
     expect(copyName('Photocopy', ['Photocopy'])).toBe('Photocopy copy');
   });
 
+  it('keeps the names it makes within the limit, and unique as the name field takes them', () => {
+    const long = 'x'.repeat(NAME_LIMIT);
+    const copy = copyName(long, [long]);
+    expect(copy).toBe(`${'x'.repeat(NAME_LIMIT - 5)} copy`);
+    expect(cleanName(copy)).toBe(copy);
+    const second = copyName(long, [long, copy]);
+    expect(second).toBe(`${'x'.repeat(NAME_LIMIT - 7)} copy 2`);
+    expect(copyName(copy, [long, copy, second])).toBe(`${'x'.repeat(NAME_LIMIT - 7)} copy 3`);
+    expect(uniqueName(long, [long])).toBe(`${'x'.repeat(NAME_LIMIT - 2)} 2`);
+    expect(uniqueName('Plan  ', ['Plan'])).toBe('Plan 2'); // no space left before the number
+  });
+
   it('cleans a name as typed, and refuses one with nothing left', () => {
     expect(cleanName('  Payments   service \n v2 ')).toBe('Payments service v2');
     expect(cleanName('x'.repeat(NAME_LIMIT + 10))).toHaveLength(NAME_LIMIT);

@@ -2,7 +2,7 @@
 // the 0.4 web version's one drawing into a board, and the boards kept in memory when the browser keeps nothing.
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { MIGRATED_NAME, memoryStore, openBrowserStore, type BoardStore } from '../web/board-store';
+import { MIGRATED_NAME, memoryStore, openBrowserStore, withMemory, type BoardStore } from '../web/board-store';
 import type { BoardInfo } from '../web/boards';
 
 const info = (id: string, name = id): BoardInfo => ({ id, name, created: 1, updated: 2, thumbnail: null });
@@ -70,6 +70,17 @@ describe.each([
     expect(await store.board('a')).toEqual({ text: 'one', view: { ...view, zoom: 2 } });
     await store.put('a', { view: null });
     expect(await store.board('a')).toEqual({ text: 'one', view: null });
+  });
+
+  it("TABS: changes only the fields of the record a write names, as stored", async () => {
+    const store = await open();
+    await store.put('a', { info: info('a', 'Plan'), text: 'one' });
+    await store.put('a', { info: { ...info('a', 'Renamed elsewhere'), updated: 50 }, fields: ['name'] });
+    expect(await store.boards()).toEqual([{ ...info('a'), name: 'Renamed elsewhere' }]);
+    await store.put('a', { info: { ...info('a', 'Stale'), updated: 60, thumbnail: 'pic' }, fields: ['updated', 'thumbnail'] });
+    expect(await store.boards()).toEqual([{ ...info('a'), name: 'Renamed elsewhere', updated: 60, thumbnail: 'pic' }]);
+    await store.put('new', { info: info('new', 'New'), fields: ['updated'] }); // none stored yet: all of it
+    expect((await store.boards()).find(({ id }) => id === 'new')).toEqual(info('new', 'New'));
   });
 
   it('deletes a board with its drawing and view, and keeps the settings', async () => {
@@ -148,6 +159,29 @@ describe('IndexedDB', () => {
   it('is null in a browser without IndexedDB', async () => {
     Reflect.deleteProperty(globalThis, 'indexedDB');
     expect(await openBrowserStore()).toBeNull();
+  });
+});
+
+describe('KEEP: what the browser refused, for the page', () => {
+  it('reads what a full store refused before what it has, until the store takes it', async () => {
+    const full = memoryStore();
+    await full.put('a', { info: info('a', 'Plan'), text: 'one', view });
+    const store = withMemory(full);
+    full.full.value = true;
+    expect(await store.put('a', { text: 'two', view: { ...view, zoom: 3 } })).toBe(false);
+    expect(await store.put('b', { info: info('b', 'Added'), text: 'new' })).toBe(false);
+    expect(await store.put('a', { info: info('a', 'Renamed'), fields: ['name'] })).toBe(false);
+    expect(await store.board('a')).toEqual({ text: 'two', view: { ...view, zoom: 3 } });
+    expect(await store.board('b')).toEqual({ text: 'new', view: null });
+    expect((await store.boards()).map(({ name }) => name)).toEqual(['Renamed', 'Added']);
+    expect(await full.board('a')).toEqual({ text: 'one', view }); // the store has what it took
+
+    full.full.value = false;
+    expect(await store.put('a', { text: 'three' })).toBe(true);
+    expect(await store.board('a')).toEqual({ text: 'three', view: { ...view, zoom: 3 } }); // its view still to store
+    expect(await store.remove('b')).toBe(true);
+    expect(await store.board('b')).toBeNull();
+    expect((await store.boards()).map(({ name }) => name)).toEqual(['Renamed']);
   });
 });
 

@@ -6,7 +6,10 @@
  *    settings (the board last open, whether the panel is docked). A board's text and view are records of their own,
  *    so that listing the boards reads no drawing and scrolling writes no drawing.
  *  - A write counts once its transaction completes; without IndexedDB (some private windows), or with the browser's
- *    storage full, the writes say so, and the page keeps its boards in memory (memoryStore) until it closes.
+ *    storage full, the writes say so. Without IndexedDB the page keeps its boards in memory (memoryStore) until it
+ *    closes; with the storage full, what it refused stays in memory for the page (withMemory).
+ *  - TABS: a write changes only the fields of a board's record it names, in the record as stored, so that another
+ *    tab's change to the others (a new name, a later edit) stays.
  *  - MIGRATE: the 0.4 web version kept one drawing (the store "drawing", keys "text" and "view"); opening the database
  *    in its new version turns that drawing into the board "My board", the one open.
  *  - BLOCKED: a tab of an older version, still open, can hold the database at its old version, which the 0.4 version
@@ -24,9 +27,17 @@ export interface KeptBoard {
 
 /** What one write changes; each part is optional. */
 export interface BoardChanges {
+  /** The board's record: in a record stored already only its `fields` change (TABS), when they are named. */
   info?: BoardInfo;
+  fields?: readonly (keyof BoardInfo)[];
   text?: string;
   view?: ViewState | null;
+}
+
+/** TABS: the record a write of `info` makes of the one stored: only the fields named, or all of it. */
+export function mergeInfo(stored: BoardInfo | undefined, info: BoardInfo, fields?: readonly (keyof BoardInfo)[]) {
+  if (!stored || !fields) return { ...info };
+  return fields.reduce<BoardInfo>((record, field) => ({ ...record, [field]: info[field] }), stored);
 }
 
 export interface BoardStore {
@@ -152,7 +163,14 @@ class IndexedBoardStore implements BoardStore {
     ];
     if (!stores.length) return Promise.resolve(true);
     return this.run(stores, 'readwrite', (transaction) => {
-      if (changes.info) transaction.objectStore(BOARDS).put(changes.info, id);
+      const { info, fields } = changes;
+      if (info) {
+        const boards = transaction.objectStore(BOARDS);
+        if (fields) {
+          const stored = boards.get(id);
+          stored.onsuccess = () => boards.put(mergeInfo(stored.result as BoardInfo | undefined, info, fields), id);
+        } else boards.put(info, id);
+      }
       if (changes.text !== undefined) transaction.objectStore(TEXTS).put(changes.text, id);
       if (changes.view === null) transaction.objectStore(VIEWS).delete(id);
       else if (changes.view) transaction.objectStore(VIEWS).put(changes.view, id);
@@ -205,7 +223,7 @@ export function memoryStore(): BoardStore & { readonly full: { value: boolean } 
     },
     put: (id, changes) =>
       write(() => {
-        if (changes.info) infos.set(id, { ...changes.info });
+        if (changes.info) infos.set(id, mergeInfo(infos.get(id), changes.info, changes.fields));
         if (changes.text !== undefined) texts.set(id, changes.text);
         if (changes.view === null) views.delete(id);
         else if (changes.view) views.set(id, { ...changes.view });
@@ -218,5 +236,58 @@ export function memoryStore(): BoardStore & { readonly full: { value: boolean } 
       }),
     setting: (key) => Promise.resolve(settings.get(key)),
     setSetting: (key, value) => write(() => settings.set(key, value)),
+  };
+}
+
+/**
+ * KEEP: what `store` refused to keep (its storage full), kept in memory while the page is open and read before what
+ * the store has, so that a board the browser refused still opens, copies and downloads as it was drawn. What the store
+ * takes later replaces it.
+ */
+export function withMemory(store: BoardStore): BoardStore {
+  const infos = new Map<string, BoardInfo>();
+  const texts = new Map<string, string>();
+  const views = new Map<string, ViewState | null>();
+  return {
+    lasting: store.lasting,
+    async boards() {
+      const stored = await store.boards();
+      const ids = new Set(stored.map(({ id }) => id));
+      return [
+        ...stored.map((info) => infos.get(info.id) ?? info),
+        ...[...infos.values()].filter(({ id }) => !ids.has(id)),
+      ];
+    },
+    async board(id) {
+      const stored = await store.board(id);
+      const text = texts.get(id) ?? stored?.text;
+      if (text === undefined) return null;
+      return { text, view: views.has(id) ? (views.get(id) ?? null) : (stored?.view ?? null) };
+    },
+    async put(id, changes) {
+      const stored = await store.put(id, changes);
+      const { info, fields, text, view } = changes;
+      if (info) {
+        if (stored) infos.delete(id);
+        else infos.set(id, mergeInfo(infos.get(id), info, fields));
+      }
+      if (text !== undefined) {
+        if (stored) texts.delete(id);
+        else texts.set(id, text);
+      }
+      if (view !== undefined) {
+        if (stored) views.delete(id);
+        else views.set(id, view);
+      }
+      return stored;
+    },
+    remove(id) {
+      infos.delete(id);
+      texts.delete(id);
+      views.delete(id);
+      return store.remove(id);
+    },
+    setting: (key) => store.setting(key),
+    setSetting: (key, value) => store.setSetting(key, value),
   };
 }
