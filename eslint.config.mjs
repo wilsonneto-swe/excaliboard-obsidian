@@ -11,6 +11,7 @@ export default defineConfig([
       'styles.css',
       'build/**',
       'dist/**',
+      'web/dist/**',
       'node_modules/**',
       '*.config.mjs',
       '*.config.ts',
@@ -24,6 +25,11 @@ export default defineConfig([
         projectService: { allowDefaultProject: ['eslint.config.mjs', 'scripts/*.mjs', 'skills/*/scripts/*.mjs'] },
       },
     },
+  },
+  {
+    // The web version (web/) is a page of its own, outside Obsidian, which has no popout windows there.
+    files: ['web/**'],
+    rules: { 'obsidianmd/prefer-active-doc': 'off' },
   },
   {
     // The scripts run in Node, never in Obsidian. The recommended config gives Node's globals only to the code of a

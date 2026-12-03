@@ -14,6 +14,8 @@
 //   Obsidian's vault API), keeps nothing in the window's localStorage and runs no generated code (eval, new
 //   Function); the build fails if one comes back (see FORBIDDEN, STORAGE_PATCHES, replaceSubsetting, lodashGlobal).
 // - Our own code isn't minified, so the code a vault runs stays readable; the libraries ship as they are published.
+// - WEB: `--web` builds the web version instead (web/app.tsx: the same editor in a page of its own) into web/dist, as
+//   app.js, app.css and index.html, with the same fonts, patches and checks; the plugin's files are left alone.
 // `npm run dev` rebuilds on every change; set TEST_VAULT=/path/to/vault to build into its plugin folder instead.
 import esbuild from 'esbuild';
 import { readFileSync } from 'node:fs';
@@ -25,7 +27,16 @@ const repository = JSON.parse(readFileSync('package.json', 'utf8')).repository.u
 /** Text as one JavaScript block comment, whatever it holds. */
 const comment = (text) => `/*\n${text.trim().replaceAll('*/', '*\\/')}\n*/`;
 const watch = process.argv.includes('--watch');
-const outdir = process.env.TEST_VAULT ? path.join(process.env.TEST_VAULT, '.obsidian/plugins', manifest.id) : '.';
+const web = process.argv.includes('--web');
+const outdir = web
+  ? 'web/dist'
+  : process.env.TEST_VAULT
+    ? path.join(process.env.TEST_VAULT, '.obsidian/plugins', manifest.id)
+    : '.';
+/** The bundle and its stylesheet: main.js and styles.css for Obsidian, app.js and app.css for the web version. */
+const [JS_FILE, CSS_FILE] = web ? ['app.js', 'app.css'] : ['main.js', 'styles.css'];
+/** The stylesheet as esbuild writes it, named after the bundle. */
+const COLLECTED_CSS = JS_FILE.replace(/\.js$/, '.css');
 
 /**
  * Excalidraw's build refers to each font by a relative path ("./fonts/<Family>/<file>.woff2") and fetches it from
@@ -301,7 +312,10 @@ const FORBIDDEN = [
   ],
 ];
 
-/** styles.css: esbuild writes the CSS it collects (Excalidraw's and ours) to main.css; Obsidian loads styles.css. */
+/**
+ * styles.css: esbuild writes the CSS it collects (Excalidraw's and ours) to main.css; Obsidian loads styles.css. The
+ * web version's page loads app.css, next to its index.html.
+ */
 const postBuild = {
   name: 'post-build',
   setup(build) {
@@ -313,9 +327,9 @@ const postBuild = {
     });
     build.onEnd(async (result) => {
       if (result.errors.length) return;
-      const js = await readFile(path.join(outdir, 'main.js'));
+      const js = await readFile(path.join(outdir, JS_FILE));
       const problem = /["']\.\/fonts\/[^"']+\.woff2["']/.test(js.toString('utf8'))
-        ? 'A font path is left in main.js: Excalidraw would fetch it from its CDN.'
+        ? `A font path is left in ${JS_FILE}: Excalidraw would fetch it from its CDN.`
         : !fontCounts.embedded
           ? 'No font was embedded: has Excalidraw changed how it refers to its fonts?'
           : ([...LEFT_TO_THE_SYSTEM.values()]
@@ -339,34 +353,40 @@ const postBuild = {
                 : !localeCount
                   ? "SIZE: no translation of Excalidraw's was left out: has Excalidraw changed how it loads them?"
                   : js.length > MAX_MAIN_JS
-                    ? `SIZE: main.js is ${js.length} bytes, over the ${MAX_MAIN_JS} that Obsidian Sync's Standard plan syncs.`
+                    ? `SIZE: ${JS_FILE} is ${js.length} bytes, over the ${MAX_MAIN_JS} that Obsidian Sync's Standard plan syncs.`
                     : FORBIDDEN.find(([pattern]) => pattern.test(js.toString('utf8')))?.[1]));
       if (problem) {
-        await rm(path.join(outdir, 'main.css'), { force: true }); // no stylesheet from a build that failed
+        await rm(path.join(outdir, COLLECTED_CSS), { force: true }); // no stylesheet from a build that failed
         throw new Error(problem);
       }
-      await rm(path.join(outdir, 'styles.css'), { force: true });
-      await rename(path.join(outdir, 'main.css'), path.join(outdir, 'styles.css'));
-      if (outdir !== '.') await copyFile('manifest.json', path.join(outdir, 'manifest.json'));
+      if (COLLECTED_CSS !== CSS_FILE) {
+        await rm(path.join(outdir, CSS_FILE), { force: true });
+        await rename(path.join(outdir, COLLECTED_CSS), path.join(outdir, CSS_FILE));
+      }
+      if (web) await copyFile('web/index.html', path.join(outdir, 'index.html'));
+      else if (outdir !== '.') await copyFile('manifest.json', path.join(outdir, 'manifest.json'));
       console.log(`fonts: ${fontCounts.embedded} embedded, ${fontCounts.local} left to the system`);
-      console.log(`main.js: ${js.length} bytes, ${localeCount} translations of Excalidraw's left out`);
+      console.log(`${JS_FILE}: ${js.length} bytes, ${localeCount} translations of Excalidraw's left out`);
     });
   },
 };
 
 const options = {
-  entryPoints: ['src/main.ts'],
-  outfile: path.join(outdir, 'main.js'),
+  entryPoints: [web ? 'web/app.tsx' : 'src/main.ts'],
+  outfile: path.join(outdir, JS_FILE),
   bundle: true,
-  format: 'cjs',
+  // WEB: one classic script, which a page opened from disk runs too, and nothing left to a host: an import of
+  // `obsidian` would fail the build rather than the page.
+  format: web ? 'iife' : 'cjs',
   platform: 'browser',
   target: 'es2021',
-  external: ['obsidian', 'electron', '@codemirror/*', '@lezer/*'],
+  external: web ? [] : ['obsidian', 'electron', '@codemirror/*', '@lezer/*'],
   define: { 'process.env.NODE_ENV': '"production"' },
   conditions: ['production'],
   // Excalidraw's own stylesheet refers to its interface font (Assistant) by relative URL, which can't resolve from
   // styles.css once Obsidian loads it, so those four small files are inlined too.
-  loader: { '.woff2': 'dataurl' },
+  // The web version's welcome drawing is a .excalidraw file, which is JSON.
+  loader: { '.woff2': 'dataurl', ...(web && { '.excalidraw': 'json' }) },
   minify: false,
   banner: {
     js:

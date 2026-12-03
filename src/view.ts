@@ -36,6 +36,7 @@ import {
   type WorkspaceLeaf,
 } from 'obsidian';
 import { EDITOR_CLASS, ERROR_CLASS, EXTENSION, ICON, VIEW_CLASS, VIEW_TYPE } from './constants';
+import { BLOCKED_SCHEME, SCHEME, WEB_ADDRESS } from './links';
 import type { EditorHandle, Scene, Theme } from './editor';
 import type { default as ExcaliboardPlugin, EditorModule } from './main';
 import { parseScene, sceneFingerprint, serializeScene, type SceneData } from './scene';
@@ -89,15 +90,6 @@ const READ_ONLY_TITLE = 'Read-only on this device';
 const READ_ONLY_NOTE =
   "Excaliboard edits drawings in Obsidian's desktop app, and shows them read-only on phones and tablets. Edit this " +
   'drawing on your computer; the changes show up here once they sync.';
-/** A link with a scheme (https:, mailto:, obsidian:, ...) opens outside the vault; a dangerous one never opens. */
-const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
-const BLOCKED_SCHEME = /^(about|javascript|data|vbscript|file):/i;
-/**
- * A web address typed without https:// (Excalidraw's link field keeps it as typed): www.example.com, example.com/docs,
- * or a bare domain with a common ending. It opens in the browser unless it names a file in the vault.
- */
-const WEB_ADDRESS =
-  /^(www\.[\w-]+(\.[\w-]+)+|[\w-]+(\.[\w-]+)*\.[a-z]{2,}\/|[\w-]+(\.[\w-]+)*\.(com|org|net|io|dev|app|ai|edu|gov)$)/i;
 
 export class ExcalidrawFileView extends TextFileView {
   private text = ''; // the file's text as last read or written; handed back as-is while there is no real edit

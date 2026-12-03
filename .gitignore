@@ -7,6 +7,8 @@ node_modules/
 /styles.css
 /main.css
 /dist/
+# the web version's build (npm run build:web)
+/web/dist/
 /build/
 
 # local files: drawings at the root (the examples are in examples/), tool settings

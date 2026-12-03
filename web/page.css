@@ -1,0 +1,25 @@
+/* The web version's page (web/app.tsx): the editor fills the window. The plugin's stylesheet (src/styles.css) gives
+   Excalidraw's interface Obsidian's accent colour through Obsidian's variables; here they hold Excalidraw's own. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  --interactive-accent: #6965db;
+  --interactive-accent-hover: #5b57d1;
+  --interactive-accent-hsl: 242, 62%, 63%;
+  --text-accent: #6965db;
+}
+body.theme-dark {
+  --interactive-accent: #a8a5ff;
+  --interactive-accent-hover: #b2aeff;
+  --interactive-accent-hsl: 242, 100%, 82%;
+  --text-accent: #a8a5ff;
+  background: #121212;
+}
+.excaliboard-view {
+  position: fixed;
+  inset: 0;
+}
