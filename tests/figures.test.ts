@@ -180,6 +180,22 @@ describe('FIT', () => {
     expect(body.y + body.height).toBeGreaterThan(40);
   });
 
+  it('grows a low, wide database until its body holds its name, though its lid grows with it', () => {
+    // A database lower than half its width has a lid a quarter of its height: its body gets half of each pixel.
+    const { elements } = build('database', { x: 0, y: 0, width: 1000, height: 40 }, { ...STYLE, fontSize: 80 });
+    const [outline, lid, body, label] = elements as [
+      ExcalidrawElement,
+      ExcalidrawElement,
+      ExcalidrawElement,
+      ExcalidrawElement,
+    ];
+    // Its name is one line, 80 px x 1.35 (Nunito) + 10 px of padding: the body needs 118 px, under a lid of 118 px.
+    expect(body.height).toBeCloseTo(118, 0);
+    expect(lid.height).toBeCloseTo(118, 0);
+    expect(label.y + label.height).toBeLessThanOrEqual(body.y + body.height + 0.01);
+    expect(body.y + body.height).toBeCloseTo(bounds(outline).bottom, 0);
+  });
+
   it("gives a narrow table's header the lines its name needs, with the columns right under it", () => {
     const { elements } = build('table', { x: 0, y: 0, width: 80, height: 80 }, { ...STYLE, fontSize: 36 });
     const [columns, columnsLabel, header, headerLabel] = elements as [

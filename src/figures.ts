@@ -15,8 +15,9 @@
  *    the label of the box below). The other figures have their name under them, a centred text that grows downwards. A
  *    new figure is named after its kind ("Database"), which figure-tools.tsx selects for typing over.
  *  - FIT: Excalidraw grows a box whose label doesn't fit it, which would leave the label outside the rest of a figure
- *    (a small database, a large font): a figure is built again, taller or wider by what its boxes grew, until its
- *    names fit.
+ *    (a small database, a large font). The size Excalidraw gave such a box is what it needs: the figure's own layout
+ *    is then grown until that box is as large (a database's lid grows with it, so its body gets only part of each
+ *    pixel), and the figure is built again at that size.
  *  - STYLE: a new figure takes the editor's current stroke, fill, sloppiness, opacity and font, as a new rectangle does.
  *  - STABLE: a figure being dragged to size is built again for each box with the same seeds, so its hand-drawn
  *    strokes don't change while it grows. Its elements get new ids each time: Excalidraw remembers the height a box
@@ -167,6 +168,13 @@ class Builder {
     readonly headerExtra = 0,
   ) {
     this.groupId = seeds.newId();
+  }
+
+  /** The planned width or height of the box with this role, or 0 when the figure has none. */
+  size(role: string, side: 'width' | 'height'): number {
+    const id = this.id(role);
+    const skeleton = this.skeletons.find((planned) => planned.id === id) as Partial<Box> | undefined;
+    return skeleton?.[side] ?? 0;
   }
 
   /** The id of the element with this role, new in each build (STABLE). */
@@ -408,24 +416,60 @@ const DRAW: Record<FigureKind, (b: Builder, width: number, height: number) => vo
 
 /** The figure of `kind` in `box`, in `style`; the same `seeds` give the same strokes (STABLE). */
 export function buildFigure(kind: FigureKind, box: Box, style: FigureStyle, seeds: FigureSeeds): Figure {
-  let builder = new Builder(box, style, seeds);
   let fitted = box;
+  let headerExtra = 0;
   for (let attempt = 1; ; attempt++) {
+    const builder = new Builder(fitted, style, seeds, headerExtra);
     DRAW[kind](builder, fitted.width, fitted.height);
     const converted = convertToExcalidrawElements(builder.skeletons, { regenerateIds: false });
-    // FIT: how much Excalidraw grew each box to hold its label (for the database's and the topic's body or the
-    // table's header, role "body"; for the table's columns, "columns").
-    const grown = (role: string, side: 'width' | 'height'): number => {
-      const planned = builder.skeletons.find((skeleton) => skeleton.id === builder.id(role));
-      const built = converted.find((el) => el.id === builder.id(role));
-      return planned && built ? Math.max(0, built[side] - ((planned as Partial<Box>)[side] ?? 0)) : 0;
-    };
-    const [body, columns] = [grown('body', 'height'), grown('columns', 'height')];
-    const wider = Math.max(grown('body', 'width'), grown('columns', 'width'));
-    if (attempt === 4 || body + columns + wider < 0.5) return finish(builder, converted, box);
-    fitted = { ...fitted, width: fitted.width + wider, height: fitted.height + body + columns };
-    builder = new Builder(fitted, style, seeds, kind === 'table' ? builder.headerExtra + body : 0);
+    const built = (role: string, side: 'width' | 'height'): number =>
+      converted.find((el) => el.id === builder.id(role))?.[side] ?? 0;
+    // FIT: the sizes Excalidraw gave the boxes that hold a label: the body (a database's, a topic's, or a table's
+    // header) and a table's columns. Growing a figure to them can change how its labels wrap only if it gets wider,
+    // which a third build would take in.
+    const need = { body: built('body', 'height'), columns: built('columns', 'height') };
+    const wider = Math.max(
+      built('body', 'width') - builder.size('body', 'width'),
+      built('columns', 'width') - builder.size('columns', 'width'),
+    );
+    const fits =
+      need.body <= builder.size('body', 'height') + 0.5 && need.columns <= builder.size('columns', 'height') + 0.5;
+    if ((fits && wider < 0.5) || attempt === 3) return finish(builder, converted, box);
+    ({ fitted, headerExtra } = grow(
+      kind,
+      { ...fitted, width: fitted.width + Math.max(0, wider) },
+      style,
+      headerExtra,
+      need,
+    ));
   }
+}
+
+/**
+ * FIT: the box (and a table's header) in which the figure's layout gives its body and its columns at least the heights
+ * in `need`. The layout alone, without building the elements: a database's lid grows with its height when the
+ * database is low, so its body gets only part of each pixel, and a few rounds come within a fraction of one.
+ */
+function grow(
+  kind: FigureKind,
+  box: Box,
+  style: FigureStyle,
+  headerExtra: number,
+  need: { body: number; columns: number },
+): { fitted: Box; headerExtra: number } {
+  let fitted = box;
+  let extra = headerExtra;
+  const seeds = new FigureSeeds();
+  for (let round = 0; round < 64; round++) {
+    const plan = new Builder(fitted, style, seeds, extra);
+    DRAW[kind](plan, fitted.width, fitted.height);
+    const body = Math.max(0, need.body - plan.size('body', 'height'));
+    const columns = Math.max(0, need.columns - plan.size('columns', 'height'));
+    if (body + columns < 0.01) break;
+    if (kind === 'table') extra += body; // the header needs it; the columns keep their height
+    fitted = { ...fitted, height: fitted.height + body + columns };
+  }
+  return { fitted, headerExtra: extra };
 }
 
 /** A built figure's elements in their order, with the name under a figure centred on it. */

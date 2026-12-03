@@ -61,6 +61,30 @@ describe('KEEP: keeping the drawing as it changes', () => {
     expect(writes).toEqual(['text:A', 'view:1', 'view:2', 'text:B']);
   });
 
+  it('keeps one change at a time, so that a change undone while its write was pending is kept again', async () => {
+    const writes: string[] = [];
+    const pending: ((stored: boolean) => void)[] = [];
+    const store: DrawingStore = {
+      text: (text) => (writes.push(text), new Promise((resolve) => pending.push(resolve))),
+      view: () => Promise.resolve(true),
+    };
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const keeper = new Keeper(store, () => {});
+    const first = keeper.keep('a', () => 'A', null);
+    await flush();
+    pending.shift()?.(true);
+    await first; // A is kept
+    const edit = keeper.keep('b', () => 'B', null); // an edit to B, whose write is slow...
+    const undo = keeper.keep('a', () => 'A', null); // ...and undone before it is stored
+    await flush();
+    pending.shift()?.(true);
+    await edit;
+    await flush();
+    pending.shift()?.(true);
+    await undo;
+    expect(writes).toEqual(['A', 'B', 'A']); // the browser keeps A, which the editor shows
+  });
+
   it('counts a write the browser refused as not kept: tries again, and warns once until a write succeeds', async () => {
     const { store, writes, fill } = fakeStore();
     const warn = vi.fn();

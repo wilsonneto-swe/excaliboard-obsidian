@@ -4,7 +4,8 @@
  *  - KEEP: the drawing in progress is kept in the browser (web/drawing-store.ts) and comes back on the next visit, at
  *    its last view. A first visit, or a kept drawing that no longer opens, starts with the welcome drawing. A change
  *    counts as kept only once the browser has stored it: one the browser refuses (its storage full) is tried again at
- *    the next change, and the page warns once that the drawing should be saved to a file.
+ *    the next change, and the page warns once that the drawing should be saved to a file. Changes are kept one at a
+ *    time, each compared with the last one stored, so that a change undone while its write was pending is kept too.
  *  - LINKS: a web address opens in a new tab, as in the plugin (src/links.ts); a link with a dangerous scheme never
  *    opens; anything else names a note, which only the plugin can open.
  */
@@ -42,14 +43,25 @@ export class Keeper {
   private keptFingerprint: string | null = null;
   private keptView = '';
   private warned = false;
+  /** The keeping in progress: the next waits for it, so it compares with what was last stored. */
+  private last: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly store: DrawingStore,
     private readonly warn: () => void,
   ) {}
 
-  /** Keeps the drawing if it changed since it was last kept (`text` makes it), and the view if it moved. */
-  async keep(fingerprint: string, text: () => string, view: ViewState | null): Promise<void> {
+  /**
+   * Keeps the drawing if it changed since it was last kept (`text` makes it), and the view if it moved, once the
+   * keeping before it is done.
+   */
+  keep(fingerprint: string, text: () => string, view: ViewState | null): Promise<void> {
+    const next = this.last.then(() => this.write(fingerprint, text, view));
+    this.last = next.catch(() => undefined);
+    return next;
+  }
+
+  private async write(fingerprint: string, text: () => string, view: ViewState | null): Promise<void> {
     const writes: Promise<void>[] = [];
     if (fingerprint !== this.keptFingerprint)
       writes.push(
