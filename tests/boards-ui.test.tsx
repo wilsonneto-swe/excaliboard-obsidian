@@ -226,6 +226,22 @@ describe('NAME: typing a board’s name', () => {
     expect(called.backToDrawing).not.toHaveBeenCalled(); // a board renamed from the panel: the panel stays
   });
 
+  it("leaves an IME's Enter and Escape to the name being composed", () => {
+    const called = panel(state({ renaming: { id: 'id-Plan', fresh: true } }));
+    for (const key of ['Enter', 'Escape'])
+      act(() => {
+        field().dispatchEvent(new KeyboardEvent('keydown', { key, isComposing: true, bubbles: true, cancelable: true }));
+      });
+    act(() => {
+      field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true }));
+    });
+    expect(called.rename).not.toHaveBeenCalled();
+    expect(called.cancelRename).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field());
+    press(field(), 'Enter');
+    expect(called.rename).toHaveBeenCalledOnce();
+  });
+
   it('goes back to the drawing after naming a board just made', () => {
     const called = panel(state({ renaming: { id: 'id-Plan', fresh: true } }));
     type(field(), 'Checkout');

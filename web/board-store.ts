@@ -274,7 +274,8 @@ function combine(older: BoardChanges | undefined, newer: BoardChanges): BoardCha
 /**
  * KEEP: what `store` refused (its storage full), kept in memory while the page is open and read before what the store
  * has, so that a board the browser refused still opens, copies and downloads as it was drawn, and a board whose
- * deletion it refused stays deleted. A board's refused writes are tried again with its next write, as one: a board
+ * deletion it refused stays deleted for the page (only: deleting it again later could delete what another tab saved
+ * there since, so it shows again in the next visit). A board's refused writes are tried again with its next write, as one: a board
  * whose addition was refused is stored whole, drawing and all, by whatever write the store takes next. A board's
  * writes run one after another, each with what is refused when it starts: two at once would both replay the same.
  */
@@ -289,10 +290,6 @@ export function withMemory(store: BoardStore): BoardStore {
     queues.set(id, settled);
     void settled.then(() => queues.get(id) === settled && queues.delete(id));
     return next;
-  };
-  const deleteAgain = (): void => {
-    for (const id of deleted)
-      void inTurn(id, () => store.remove(id)).then((done) => done && deleted.delete(id));
   };
   return {
     lasting: store.lasting,
@@ -323,7 +320,6 @@ export function withMemory(store: BoardStore): BoardStore {
         const stored = await store.put(id, write);
         if (stored) refused.delete(id);
         else refused.set(id, write);
-        if (stored && deleted.size) deleteAgain();
         return stored;
       });
     },

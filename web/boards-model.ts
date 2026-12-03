@@ -14,8 +14,9 @@
  *  - UNREADABLE: a board whose drawing this Excalidraw doesn't open as it is stays as it was, in the list, and doesn't
  *    open (opening it empty would overwrite it at the first edit): its menu still downloads it.
  *  - PICTURE: a board's picture is made from its drawing as stored (a drawing the browser refused gets none), once
- *    its changes stop for a moment, and at once when another board opens. A picture finished after a newer one was
- *    asked for is dropped.
+ *    its changes stop for a moment, and at once when another board opens; and again a moment after the board opens,
+ *    since the page may have closed before the last one was made. A picture finished after a newer one was asked for
+ *    is dropped, and one that comes out as the board's picture already writes nothing.
  *  - ALWAYS-ONE: deleting the open board opens the most recently edited other one, or a new empty board.
  *  - IMPORT: a .excalidraw file becomes a board of its own, named after the file, if this Excalidraw opens it as it is.
  *  - TABS: the page's tabs share the boards. When the page comes back into view, the list is read again, and the open
@@ -249,8 +250,7 @@ export class BoardsModel {
       this.justOpened = false;
       if (!this.unstored.has(id)) {
         keeper.settle(fingerprint, view);
-        if (this.find(id)?.thumbnail) this.pictured.set(id, fingerprint);
-        else this.schedulePicture(id, scene, fingerprint);
+        this.schedulePicture(id, scene, fingerprint);
         return;
       }
       // UNSTORED: a drawing the browser refused, opened from memory, is saved again as a change.

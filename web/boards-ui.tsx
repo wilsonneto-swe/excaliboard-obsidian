@@ -108,6 +108,12 @@ export const ICONS = {
   ),
 };
 
+/**
+ * NAME: whether a key goes to an IME composing text (a Japanese or Chinese name): isComposing, or the key code 229 that
+ * Safari gives the Enter ending a composition, after its compositionend.
+ */
+const composing = (event: KeyboardEvent): boolean => event.isComposing || Reflect.get(event, 'keyCode') === 229;
+
 /** The time now, again every half minute, for the boards' edit times. */
 function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
@@ -286,7 +292,7 @@ export function BoardsPanel({ state, actions }: { state: BoardsState; actions: B
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key !== 'Escape' || !query) return;
+              if (event.key !== 'Escape' || !query || composing(event.nativeEvent)) return;
               event.stopPropagation(); // clears the search; the panel stays open
               setQuery('');
             }}
@@ -346,7 +352,7 @@ function BoardCard({ board, open, renaming, now, actions }: CardProps) {
         role="alertdialog"
         aria-label={`Delete ${board.name}?`}
         onKeyDown={(event) => {
-          if (event.key !== 'Escape') return;
+          if (event.key !== 'Escape' || composing(event.nativeEvent)) return;
           event.stopPropagation(); // ends the question; the panel stays open
           setConfirming(false);
         }}
@@ -451,6 +457,8 @@ function NameField({ board, fresh, actions }: { board: BoardInfo; fresh: boolean
         typed.current = event.target.value;
       }}
       onKeyDown={(event) => {
+        // An IME's Enter or Escape picks or drops a candidate of the name being composed: it ends nothing here.
+        if (composing(event.nativeEvent)) return;
         if (event.key === 'Enter') finish(true, true);
         else if (event.key === 'Escape') {
           event.stopPropagation(); // only the typing ends here; NAME decides whether the panel closes

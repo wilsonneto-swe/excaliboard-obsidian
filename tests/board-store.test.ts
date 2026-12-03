@@ -216,7 +216,7 @@ describe('KEEP: what the browser refused, for the page', () => {
     expect(await store.board('a')).toEqual({ text: 'C', view });
   });
 
-  it('keeps a board deleted for the page when the store refused the deletion, and deletes it again later', async () => {
+  it('keeps a board deleted for the page when the store refused the deletion, and leaves the store alone after', async () => {
     const full = memoryStore();
     await full.put('a', { info: info('a'), text: 'one' });
     await full.put('b', { info: info('b'), text: 'two' });
@@ -226,9 +226,11 @@ describe('KEEP: what the browser refused, for the page', () => {
     expect((await store.boards()).map(({ id }) => id)).toEqual(['b']);
     expect(await store.board('a')).toBeNull();
     full.full.value = false;
+    await full.put('a', { text: 'saved again in another tab' });
     await store.put('b', { text: 'two, edited' });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect((await full.boards()).map(({ id }) => id)).toEqual(['b']);
+    expect(await full.board('a')).toEqual({ text: 'saved again in another tab', view: null }); // not deleted behind its back
+    expect((await store.boards()).map(({ id }) => id)).toEqual(['b']); // still deleted, for this page
   });
 
   it('reads what a full store refused before what it has, until the store takes it', async () => {

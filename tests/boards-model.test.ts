@@ -386,6 +386,18 @@ describe('PICTURE: a picture of each board', () => {
     expect(state().boards[0]?.thumbnail).toBe('data:image/png;base64,NEWER');
   });
 
+  it('is made again a moment after the board opens: the page may have closed before the last one was made', async () => {
+    const store = await storeWith(['A', SAMPLE_TEXT]);
+    const [stale] = await store.boards();
+    if (!stale) throw new Error('no board');
+    await store.put('id-A', { info: { ...stale, thumbnail: 'data:image/png;base64,STALE' } });
+    const { model, show, picture, state } = setup(store);
+    show(await model.start());
+    await vi.advanceTimersByTimeAsync(PICTURE_MS);
+    expect(picture).toHaveBeenCalledOnce();
+    expect(state().boards[0]?.thumbnail).toBe('data:image/png;base64,PICTURE');
+  });
+
   it('stays as it was when making a new one fails', async () => {
     const { model, show, picture, state } = setup();
     const board = await model.start();
