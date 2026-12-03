@@ -9,14 +9,17 @@
  *    so that nothing is reported between its last save and the switch. What the browser refuses to store stays in
  *    memory while the page is open (withMemory), so the board still opens, copies and downloads as it was drawn.
  *  - DELETE: the open board's saves already started are done before it is deleted, and none starts after.
+ *  - UNSTORED: a board whose drawing the browser refused isn't counted as saved when it opens again (from memory): it
+ *    says "Not saved", and its drawing is written again, until the browser takes it.
  *  - UNREADABLE: a board whose drawing this Excalidraw doesn't open as it is stays as it was, in the list, and doesn't
  *    open (opening it empty would overwrite it at the first edit): its menu still downloads it.
- *  - PICTURE: a board's picture is made from its drawing as last saved, once its changes stop for a moment, and at
- *    once when another board opens.
+ *  - PICTURE: a board's picture is made from its drawing as stored (a drawing the browser refused gets none), once
+ *    its changes stop for a moment, and at once when another board opens. A picture finished after a newer one was
+ *    asked for is dropped.
  *  - ALWAYS-ONE: deleting the open board opens the most recently edited other one, or a new empty board.
  *  - IMPORT: a .excalidraw file becomes a board of its own, named after the file, if this Excalidraw opens it as it is.
  *  - TABS: the page's tabs share the boards. When the page comes back into view, the list is read again, and the open
- *    board too if another tab saved it since and this tab has nothing unsaved.
+ *    board too if another tab saved it since the version this tab shows, and this tab has nothing unsaved.
  */
 import type { Scene, ViewState } from '../src/editor';
 import { EMPTY_SCENE, parseScene, sceneFingerprint, type SceneData } from '../src/scene';
@@ -71,8 +74,6 @@ export interface DrawingFile {
 export const WELCOME_NAME = 'Welcome';
 /** SAVE: how long changes gather before they are saved; PICTURE: how long they stop before a picture is made. */
 export const SAVE_MS = 800;
-/** SAVE: how many times a flush saves again for changes reported while it saved, before it lets them wait. */
-const FLUSH_ROUNDS = 10;
 export const PICTURE_MS = 2000;
 export const STORAGE_WARNING =
   "This browser isn't keeping your boards (its storage may be full): download the ones you need from the boards panel.";
@@ -101,6 +102,13 @@ export class BoardsModel {
   private saveTimer = 0;
   private pictureTimer = 0;
   private pictureDue: (() => void) | null = null;
+  /** PICTURE: per board, the drawing (its fingerprint) its picture is of or being made of, and the latest asked for. */
+  private readonly pictured = new Map<string, string>();
+  private readonly pictureRuns = new Map<string, number>();
+  /** TABS: the edit time of the open board's version this tab shows (opened, or saved here since). */
+  private shownUpdated = 0;
+  /** UNSTORED: the boards whose drawing the browser refused, in memory for the page meanwhile. */
+  private readonly unstored = new Set<string>();
 
   constructor(
     store: BoardStore,
@@ -156,7 +164,11 @@ export class BoardsModel {
   /** Adds a board with its drawing, and warns when the browser didn't store it (it stays, for this page). */
   private async add(info: BoardInfo, text: string, view: ViewState | null = null): Promise<void> {
     const stored = await this.store.put(info.id, { info, text, ...(view ? { view } : {}) });
-    if (!stored) this.helpers.warn(STORAGE_WARNING);
+    if (stored) this.unstored.delete(info.id);
+    else {
+      this.unstored.add(info.id);
+      this.helpers.warn(STORAGE_WARNING);
+    }
     this.update({ boards: [info, ...this.state.boards.filter((board) => board.id !== info.id)].sort(byRecent) });
   }
 
@@ -180,6 +192,7 @@ export class BoardsModel {
     );
     this.latest = null;
     this.justOpened = true;
+    this.shownUpdated = info.updated;
     this.update({ current: id, status: 'saved', renaming: null });
     void this.store.setSetting('current', id);
     return { info, scene, view };
@@ -234,9 +247,13 @@ export class BoardsModel {
     this.latest = { id, scene, view, fingerprint };
     if (this.justOpened) {
       this.justOpened = false;
-      keeper.settle(fingerprint, view);
-      if (!this.find(id)?.thumbnail) this.schedulePicture(id, scene);
-      return;
+      if (!this.unstored.has(id)) {
+        keeper.settle(fingerprint, view);
+        if (this.find(id)?.thumbnail) this.pictured.set(id, fingerprint);
+        else this.schedulePicture(id, scene, fingerprint);
+        return;
+      }
+      // UNSTORED: a drawing the browser refused, opened from memory, is saved again as a change.
     }
     if (!keeper.isKept(fingerprint) && this.state.status !== 'saving') this.update({ status: 'saving' });
     window.clearTimeout(this.saveTimer);
@@ -248,11 +265,11 @@ export class BoardsModel {
    * changes reported while it saved.
    */
   async flush(): Promise<void> {
-    for (let round = 0; round < FLUSH_ROUNDS; round++) {
+    for (;;) {
       window.clearTimeout(this.saveTimer);
       const latest = this.latest;
       await this.save();
-      if (this.latest === latest) return;
+      if (this.latest === latest) return; // a switch that follows at once loses nothing
     }
   }
 
@@ -260,8 +277,11 @@ export class BoardsModel {
     const { latest, keeper } = this;
     if (!latest || !keeper) return;
     await keeper.keep(latest.fingerprint, () => this.helpers.serialize(latest.scene), latest.view);
+    const stored = keeper.isKept(latest.fingerprint);
+    if (stored && this.pictured.get(latest.id) !== latest.fingerprint)
+      this.schedulePicture(latest.id, latest.scene, latest.fingerprint); // PICTURE: of this drawing, as stored
     if (this.keeper !== keeper || this.latest !== latest) return; // newer changes report their own
-    this.update({ status: keeper.isKept(latest.fingerprint) ? 'saved' : 'failed' });
+    this.update({ status: stored ? 'saved' : 'failed' });
   }
 
   private async saveText(id: string, text: string): Promise<boolean> {
@@ -269,15 +289,18 @@ export class BoardsModel {
     if (!info) return false;
     const updated = this.helpers.now();
     const stored = await this.store.put(id, { info: { ...info, updated }, fields: ['updated'], text });
+    if (stored) this.unstored.delete(id);
+    else this.unstored.add(id);
     const now = this.find(id); // its name may have changed meanwhile
     if (stored && now) {
       this.replace({ ...now, updated });
-      if (this.latest?.id === id) this.schedulePicture(id, this.latest.scene);
+      if (id === this.state.current) this.shownUpdated = updated;
     }
     return stored;
   }
 
-  private schedulePicture(id: string, scene: Scene): void {
+  private schedulePicture(id: string, scene: Scene, fingerprint: string): void {
+    this.pictured.set(id, fingerprint);
     window.clearTimeout(this.pictureTimer);
     const due = (): void => {
       window.clearTimeout(this.pictureTimer);
@@ -289,12 +312,15 @@ export class BoardsModel {
   }
 
   private async makePicture(id: string, scene: Scene): Promise<void> {
+    const run = (this.pictureRuns.get(id) ?? 0) + 1;
+    this.pictureRuns.set(id, run);
     let thumbnail: string | null;
     try {
       thumbnail = await this.helpers.picture(scene);
     } catch {
       return; // the picture it had stays
     }
+    if (this.pictureRuns.get(id) !== run) return; // a newer picture was asked for meanwhile
     const info = this.find(id);
     if (!info || info.thumbnail === thumbnail) return;
     if (await this.store.put(id, { info: { ...info, thumbnail }, fields: ['thumbnail'] })) {
@@ -381,6 +407,7 @@ export class BoardsModel {
       await keeper?.idle();
     }
     // From now on, a save or a picture still to come finds no board to write.
+    this.unstored.delete(id);
     this.update({
       boards: this.state.boards.filter((board) => board.id !== id),
       renaming: this.state.renaming?.id === id ? null : this.state.renaming,
@@ -397,10 +424,11 @@ export class BoardsModel {
     const refused: string[] = [];
     let last: { info: BoardInfo; scene: SceneData } | null = null;
     for (const file of files) {
-      const scene = sceneOf(file.text);
+      const blank = !file.text.trim(); // an empty file is a new drawing in the plugin, but nothing to import
+      const scene = blank ? null : sceneOf(file.text);
       if (!scene) {
         refused.push(
-          parseScene(file.text).ok
+          !blank && parseScene(file.text).ok
             ? `"${file.name}" has parts this version of Excalidraw doesn't open: open it on excalidraw.com.`
             : `"${file.name}" isn't an Excalidraw drawing.`,
         );
@@ -430,8 +458,8 @@ export class BoardsModel {
 
   /**
    * TABS: reads the boards again, as another tab may have changed them; returns the open board to show again when
-   * another tab saved it since and this tab has nothing unsaved. A board deleted in another tab stays here while it
-   * is open, and is saved again at its next change.
+   * another tab saved it since the version this tab shows, and this tab has nothing unsaved. A board deleted in
+   * another tab stays here while it is open, and is saved again at its next change.
    */
   async refresh(): Promise<OpenBoard | null> {
     await this.flush();
@@ -439,13 +467,17 @@ export class BoardsModel {
     const open = this.open;
     const storedOpen = stored.find((board) => board.id === this.state.current);
     this.update({ boards: [...stored, ...(open && !storedOpen ? [open] : [])].sort(byRecent) });
-    const { latest, keeper } = this;
-    const unsaved = latest !== null && !keeper?.isKept(latest.fingerprint);
-    if (!open || !storedOpen || storedOpen.updated === open.updated || unsaved) return null;
+    if (!storedOpen || storedOpen.updated === this.shownUpdated || this.unsaved()) return null;
     const kept = await this.read(storedOpen.id);
-    // A change of this tab's reported meanwhile stands, and is saved at its turn.
-    if (!kept || this.latest !== latest || this.state.current !== storedOpen.id) return null;
+    // A change of this tab's reported meanwhile stands, and is saved at its turn (a selection is no change).
+    if (!kept || this.unsaved() || this.state.current !== storedOpen.id) return null;
     return this.enter(storedOpen, kept.scene, kept.view);
+  }
+
+  /** Whether the open board has a change this tab hasn't stored. */
+  private unsaved(): boolean {
+    const { latest, keeper } = this;
+    return latest !== null && !keeper?.isKept(latest.fingerprint);
   }
 
   setPanel(open: boolean): void {

@@ -4,7 +4,9 @@
  *  - KEEP: the open board is kept in the browser as it changes (web/boards-model.ts). A change counts as kept only
  *    once the browser has stored it: one the browser refuses (its storage full) is tried again at the next change, and
  *    the page warns once that the boards should be downloaded. Changes are kept one at a time, each compared
- *    with the last one stored, so that a change undone while its write was pending is kept too. A board as it was
+ *    with the last one stored, so that a change undone while its write was pending is kept too. After a write the
+ *    browser refused, nothing counts as kept until a write succeeds: a change undone back to the drawing stored is
+ *    written too, so that the refused one, which the page keeps in memory meanwhile, doesn't stay. A board as it was
  *    opened counts as kept (settle), so opening a board doesn't write it.
  *  - LINKS: a web address opens in a new tab, as in the plugin (src/links.ts); a link with a dangerous scheme never
  *    opens; anything else names a note, which only the plugin can open.
@@ -68,29 +70,25 @@ export class Keeper {
     const writes: Promise<void>[] = [];
     if (fingerprint !== this.keptFingerprint)
       writes.push(
-        this.store.text(text()).then((stored) =>
-          this.settled(stored, () => {
-            this.keptFingerprint = fingerprint;
-          }),
-        ),
+        this.store.text(text()).then((stored) => {
+          this.keptFingerprint = stored ? fingerprint : null;
+          this.settled(stored);
+        }),
       );
     const viewKey = JSON.stringify(view);
     if (view && viewKey !== this.keptView)
       writes.push(
-        this.store.view(view).then((stored) =>
-          this.settled(stored, () => {
-            this.keptView = viewKey;
-          }),
-        ),
+        this.store.view(view).then((stored) => {
+          this.keptView = stored ? viewKey : '';
+          this.settled(stored);
+        }),
       );
     await Promise.all(writes);
   }
 
-  private settled(stored: boolean, kept: () => void): void {
-    if (stored) {
-      kept();
-      this.warned = false;
-    } else if (!this.warned) {
+  private settled(stored: boolean): void {
+    if (stored) this.warned = false;
+    else if (!this.warned) {
       this.warned = true;
       this.warn();
     }

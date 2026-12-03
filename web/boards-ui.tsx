@@ -22,8 +22,17 @@ import type { BoardsModel, BoardsState } from './boards-model';
 export const BOARDS_SIDEBAR = 'boards';
 /** PANEL: from how many boards the search field shows. */
 export const SEARCH_FROM = 5;
-/** PANEL: a board's menu opens upwards when there is less room than this below it, in pixels. */
-const MENU_HEIGHT = 170;
+/** PANEL: a board's menu's height, in pixels, about: it opens above its button when there is no room below. */
+const MENU_HEIGHT = 150;
+/** PANEL: where a board's menu shows, in the window: fixed, so that the list's scrolling doesn't cut it off. */
+type MenuPlace = { top: number; right: number } | { bottom: number; right: number };
+
+function menuPlace(button: DOMRect): MenuPlace {
+  const right = Math.max(8, window.innerWidth - button.right);
+  if (button.bottom + 4 + MENU_HEIGHT <= window.innerHeight - 8) return { top: button.bottom + 4, right };
+  if (button.top - 4 - MENU_HEIGHT >= 8) return { bottom: window.innerHeight - button.top + 4, right };
+  return { top: 8, right };
+}
 
 /** What the boards' interface asks the page to do. */
 export interface BoardActions {
@@ -109,11 +118,15 @@ function useNow(): number {
   return now;
 }
 
-/** Closes something (a menu) on a pointer down outside `ref`, or on Escape, which goes no further. */
+/**
+ * Closes something (a menu) on a pointer down outside `ref`, on Escape, which goes no further, and when the page
+ * scrolls or resizes under it.
+ */
 function useDismiss(open: boolean, ref: RefObject<HTMLElement | null>, close: () => void): void {
   useEffect(() => {
     const doc = ref.current?.ownerDocument;
-    if (!open || !doc) return;
+    const win = doc?.defaultView;
+    if (!open || !doc || !win) return;
     const onPointerDown = (event: PointerEvent): void => {
       if (!ref.current || !event.composedPath().includes(ref.current)) close();
     };
@@ -124,9 +137,13 @@ function useDismiss(open: boolean, ref: RefObject<HTMLElement | null>, close: ()
     };
     doc.addEventListener('pointerdown', onPointerDown, true);
     doc.addEventListener('keydown', onKeyDown, true);
+    doc.addEventListener('scroll', close, true);
+    win.addEventListener('resize', close);
     return () => {
       doc.removeEventListener('pointerdown', onPointerDown, true);
       doc.removeEventListener('keydown', onKeyDown, true);
+      doc.removeEventListener('scroll', close, true);
+      win.removeEventListener('resize', close);
     };
   }, [open, ref, close]);
 }
@@ -307,7 +324,7 @@ interface CardProps {
 }
 
 function BoardCard({ board, open, renaming, now, actions }: CardProps) {
-  const [menu, setMenu] = useState<'down' | 'up' | null>(null);
+  const [menu, setMenu] = useState<MenuPlace | null>(null);
   const [confirming, setConfirming] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   useDismiss(menu !== null, menuRef, () => setMenu(null));
@@ -381,16 +398,12 @@ function BoardCard({ board, open, renaming, now, actions }: CardProps) {
           title="More"
           aria-haspopup="menu"
           aria-expanded={menu !== null}
-          onClick={(event) => {
-            const list = event.currentTarget.closest('.excaliboard-boards__list') ?? document.body;
-            const room = list.getBoundingClientRect().bottom - event.currentTarget.getBoundingClientRect().bottom;
-            setMenu(menu ? null : room < MENU_HEIGHT ? 'up' : 'down');
-          }}
+          onClick={(event) => setMenu(menu ? null : menuPlace(event.currentTarget.getBoundingClientRect()))}
         >
           {ICONS.more}
         </button>
         {menu && (
-          <div className={classes('excaliboard-board__menu', menu === 'up' && 'is-up')} role="menu">
+          <div className="excaliboard-board__menu" role="menu" style={menu}>
             <button type="button" role="menuitem" onClick={choose(() => actions.startRename(board.id))}>
               {ICONS.rename}Rename
             </button>

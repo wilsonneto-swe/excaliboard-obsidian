@@ -44,6 +44,15 @@ describe('NAMES', () => {
     expect(uniqueName('Plan  ', ['Plan'])).toBe('Plan 2'); // no space left before the number
   });
 
+  it('cuts a name between two whole characters, never through an emoji', () => {
+    const name = `${'x'.repeat(NAME_LIMIT - 6)}😀`; // 74 letters and an emoji, 2 code units: 76
+    const copy = copyName(name, [name]);
+    expect(copy).toBe(`${'x'.repeat(NAME_LIMIT - 6)} copy`); // the emoji doesn't fit whole: it goes
+    expect(copy.length).toBeLessThanOrEqual(NAME_LIMIT);
+    expect(cleanName(`${'y'.repeat(NAME_LIMIT - 1)}👍🏽`)).toBe('y'.repeat(NAME_LIMIT - 1)); // a skin tone stays with its hand
+    expect(cleanName(`${'y'.repeat(NAME_LIMIT - 4)}👍🏽`)).toBe(`${'y'.repeat(NAME_LIMIT - 4)}👍🏽`);
+  });
+
   it('cleans a name as typed, and refuses one with nothing left', () => {
     expect(cleanName('  Payments   service \n v2 ')).toBe('Payments service v2');
     expect(cleanName('x'.repeat(NAME_LIMIT + 10))).toHaveLength(NAME_LIMIT);
@@ -78,6 +87,19 @@ describe('the list', () => {
     expect(editedWhen(new Date(2026, 0, 5, 9, 0).getTime(), now)).toBe('Edited 5 Jan');
     expect(editedWhen(new Date(2025, 11, 24, 9, 0).getTime(), now)).toBe('Edited 24 Dec 2025');
     expect(editedWhen(now + 60_000, now)).toBe('Edited just now'); // a clock set back
+  });
+
+  it('says yesterday for the day before on the calendar, across a change of the clocks', () => {
+    const zone = process.env['TZ'];
+    process.env['TZ'] = 'America/New_York'; // clocks went forward on 8 March 2026
+    try {
+      const now = new Date(2026, 2, 9, 0, 30).getTime();
+      expect(editedWhen(new Date(2026, 2, 8, 22, 0).getTime(), now)).toBe('Edited yesterday');
+      expect(editedWhen(new Date(2026, 2, 7, 23, 45).getTime(), now)).toBe('Edited 7 Mar');
+    } finally {
+      if (zone === undefined) delete process.env['TZ'];
+      else process.env['TZ'] = zone;
+    }
   });
 
   it("gives each board an id of Excalidraw's kind", () => {

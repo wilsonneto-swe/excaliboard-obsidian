@@ -174,6 +174,23 @@ describe("PANEL: a board's menu", () => {
     expect($('[role="menu"]')).toBeNull();
   });
 
+  it('opens above its button near the bottom of the window, below it elsewhere, and closes when the list scrolls', () => {
+    panel();
+    const more = card('Payments')?.querySelector<HTMLElement>('.excaliboard-board__more');
+    if (!more) throw new Error('no menu button');
+    const at = (top: number) => () => ({ top, bottom: top + 32, left: 260, right: 292, width: 32, height: 32, x: 260, y: top }) as DOMRect;
+    more.getBoundingClientRect = at(100);
+    click(more);
+    expect($('[role="menu"]')?.getAttribute('style')).toBe(`top: 136px; right: ${window.innerWidth - 292}px;`);
+    act(() => {
+      container.querySelector('.excaliboard-boards__list')?.dispatchEvent(new Event('scroll'));
+    });
+    expect($('[role="menu"]')).toBeNull();
+    more.getBoundingClientRect = at(window.innerHeight - 40);
+    click(more);
+    expect($('[role="menu"]')?.getAttribute('style')).toBe(`bottom: 44px; right: ${window.innerWidth - 292}px;`);
+  });
+
   it('asks before deleting, in the board’s place', () => {
     const called = panel();
     click(menuItem('Payments', 'Delete'));

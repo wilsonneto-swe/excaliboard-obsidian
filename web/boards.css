@@ -303,10 +303,9 @@
   height: 1.125rem;
 }
 .excalidraw .excaliboard-board__menu {
-  position: absolute;
-  top: calc(100% + 0.25rem);
-  right: 0;
-  z-index: 2;
+  /* Fixed, where its button is (web/boards-ui.tsx): the list's scrolling would cut it off. */
+  position: fixed;
+  z-index: 10;
   display: flex;
   flex-direction: column;
   min-width: 10rem;
@@ -317,10 +316,6 @@
 }
 .excalidraw.theme--dark .excaliboard-board__menu {
   box-shadow: var(--shadow-island), 0 0 0 1px var(--color-surface-high);
-}
-.excalidraw .excaliboard-board__menu.is-up {
-  top: auto;
-  bottom: calc(100% + 0.25rem);
 }
 .excalidraw .excaliboard-board__menu button {
   display: flex;

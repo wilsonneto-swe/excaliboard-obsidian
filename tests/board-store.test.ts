@@ -79,8 +79,12 @@ describe.each([
     expect(await store.boards()).toEqual([{ ...info('a'), name: 'Renamed elsewhere' }]);
     await store.put('a', { info: { ...info('a', 'Stale'), updated: 60, thumbnail: 'pic' }, fields: ['updated', 'thumbnail'] });
     expect(await store.boards()).toEqual([{ ...info('a'), name: 'Renamed elsewhere', updated: 60, thumbnail: 'pic' }]);
-    await store.put('new', { info: info('new', 'New'), fields: ['updated'] }); // none stored yet: all of it
-    expect((await store.boards()).find(({ id }) => id === 'new')).toEqual(info('new', 'New'));
+    // None stored (deleted in another tab): a picture or a name alone doesn't bring it back; its drawing does.
+    expect(await store.put('gone', { info: info('gone', 'Gone'), fields: ['thumbnail'] })).toBe(true);
+    expect((await store.boards()).find(({ id }) => id === 'gone')).toBeUndefined();
+    await store.put('gone', { info: info('gone', 'Gone'), fields: ['updated'], text: 'drawn again' });
+    expect((await store.boards()).find(({ id }) => id === 'gone')).toEqual(info('gone', 'Gone'));
+    expect(await store.board('gone')).toEqual({ text: 'drawn again', view: null });
   });
 
   it('deletes a board with its drawing and view, and keeps the settings', async () => {
@@ -163,6 +167,45 @@ describe('IndexedDB', () => {
 });
 
 describe('KEEP: what the browser refused, for the page', () => {
+  it('stores a board whose addition was refused whole, drawing and all, with the next write the store takes', async () => {
+    const full = memoryStore();
+    const store = withMemory(full);
+    full.full.value = true;
+    expect(await store.put('a', { info: info('a', 'Imported'), text: 'drawing' })).toBe(false);
+    full.full.value = false;
+    expect(await store.put('a', { info: { ...info('a', 'Imported'), thumbnail: 'pic' }, fields: ['thumbnail'] })).toBe(true);
+    expect(await full.boards()).toEqual([{ ...info('a', 'Imported'), thumbnail: 'pic' }]);
+    expect(await full.board('a')).toEqual({ text: 'drawing', view: null });
+  });
+
+  it('stores a refused name with the next write the store takes, and shows other tabs’ changes meanwhile', async () => {
+    const full = memoryStore();
+    await full.put('a', { info: info('a', 'Plan'), text: 'one' });
+    const store = withMemory(full);
+    full.full.value = true;
+    await store.put('a', { info: info('a', 'Renamed here'), fields: ['name'] });
+    full.full.value = false;
+    await full.put('a', { info: { ...info('a'), thumbnail: 'other tab' }, fields: ['thumbnail'] });
+    expect(await store.boards()).toEqual([{ ...info('a', 'Renamed here'), thumbnail: 'other tab' }]);
+    await store.put('a', { info: { ...info('a', 'Renamed here'), updated: 9 }, fields: ['updated'], text: 'two' });
+    expect(await full.boards()).toEqual([{ ...info('a', 'Renamed here'), updated: 9, thumbnail: 'other tab' }]);
+  });
+
+  it('keeps a board deleted for the page when the store refused the deletion, and deletes it again later', async () => {
+    const full = memoryStore();
+    await full.put('a', { info: info('a'), text: 'one' });
+    await full.put('b', { info: info('b'), text: 'two' });
+    const store = withMemory(full);
+    full.full.value = true;
+    expect(await store.remove('a')).toBe(false);
+    expect((await store.boards()).map(({ id }) => id)).toEqual(['b']);
+    expect(await store.board('a')).toBeNull();
+    full.full.value = false;
+    await store.put('b', { text: 'two, edited' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect((await full.boards()).map(({ id }) => id)).toEqual(['b']);
+  });
+
   it('reads what a full store refused before what it has, until the store takes it', async () => {
     const full = memoryStore();
     await full.put('a', { info: info('a', 'Plan'), text: 'one', view });

@@ -243,6 +243,44 @@ describe('SAVE: the open board as it changes', () => {
     expect(parse((await store.board('id-A'))?.text ?? '').elements[0]?.version).toBe((SAMPLE.elements[0]?.version ?? 1) + 2);
   });
 
+  it('UNSTORED: says "Not saved" for a refused drawing opened again from memory, and writes it again', async () => {
+    const store = await storeWith(['A', SAMPLE_TEXT], ['B', SAMPLE_TEXT]);
+    const { model, show, state } = setup(store);
+    const a = await model.start();
+    show(a);
+    store.full.value = true;
+    model.changed('id-A', asScene(a.scene, 4), VIEW);
+    show((await model.openBoard('id-B')) ?? a);
+    const again = await model.openBoard('id-A'); // from memory
+    if (!again) throw new Error('not opened');
+    show(again);
+    expect(state().status).toBe('saving');
+    await vi.advanceTimersByTimeAsync(SAVE_MS);
+    expect(state().status).toBe('failed'); // still refused: not "Saved"
+    store.full.value = false;
+    await model.flush(); // the page is hidden: it is written again, without a new change
+    expect(state().status).toBe('saved');
+    expect(parse((await store.board('id-A'))?.text ?? '').elements[0]?.version).toBe((SAMPLE.elements[0]?.version ?? 1) + 4);
+  });
+
+  it('saves every change reported while it saves before another board opens, however many', async () => {
+    const store = await storeWith(['A', SAMPLE_TEXT], ['B', SAMPLE_TEXT]);
+    const { model, show } = setup(store);
+    const slow = slowWrites(store);
+    const a = await model.start();
+    show(a);
+    model.changed('id-A', asScene(a.scene, 1), VIEW);
+    const opening = model.openBoard('id-B');
+    for (let edit = 2; edit <= 15; edit++) {
+      await vi.advanceTimersByTimeAsync(0);
+      model.changed('id-A', asScene(a.scene, edit), VIEW); // a change during each save
+      for (const write of slow.held.splice(0)) write();
+    }
+    await slow.release();
+    expect((await opening)?.info.name).toBe('B');
+    expect(parse((await store.board('id-A'))?.text ?? '').elements[0]?.version).toBe((SAMPLE.elements[0]?.version ?? 1) + 15);
+  });
+
   it('says when the browser refuses to keep a change, and warns once', async () => {
     const { model, show, store, state, warn } = setup();
     const board = await model.start();
@@ -290,6 +328,38 @@ describe('PICTURE: a picture of each board', () => {
     await model.openBoard('id-B'); // ...but A is left now
     await vi.advanceTimersByTimeAsync(0);
     expect(state().boards.find(({ id }) => id === 'id-A')?.thumbnail).toBe('data:image/png;base64,EDITED');
+  });
+
+  it('is of the drawing as stored, never of a newer one the browser refused', async () => {
+    const { model, show, picture, store } = setup();
+    const board = await model.start();
+    show(board);
+    await vi.advanceTimersByTimeAsync(PICTURE_MS);
+    picture.mockClear();
+    model.changed(board.info.id, asScene(board.scene, 1), VIEW);
+    await vi.advanceTimersByTimeAsync(SAVE_MS); // stored
+    store.full.value = true;
+    model.changed(board.info.id, asScene(board.scene, 2), VIEW);
+    await vi.advanceTimersByTimeAsync(SAVE_MS + PICTURE_MS); // refused
+    const pictured = picture.mock.calls.map(([scene]) => scene.elements[0]?.version);
+    expect(pictured).toEqual([(WELCOME.elements[0]?.version ?? 1) + 1]);
+  });
+
+  it('drops a picture that finished after a newer one was asked for', async () => {
+    const { model, show, picture, state } = setup();
+    const board = await model.start();
+    const slow: ((url: string) => void)[] = [];
+    picture.mockImplementation(() => new Promise((resolve) => slow.push(resolve)));
+    show(board);
+    await vi.advanceTimersByTimeAsync(PICTURE_MS); // a picture of the drawing as opened, slow
+    model.changed(board.info.id, asScene(board.scene, 1), VIEW);
+    await vi.advanceTimersByTimeAsync(SAVE_MS + PICTURE_MS); // a picture of the edit
+    const [older, newer] = slow;
+    newer?.('data:image/png;base64,NEWER');
+    await vi.advanceTimersByTimeAsync(0);
+    older?.('data:image/png;base64,OLDER');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state().boards[0]?.thumbnail).toBe('data:image/png;base64,NEWER');
   });
 
   it('stays as it was when making a new one fails', async () => {
@@ -418,6 +488,8 @@ describe('the panel’s actions', () => {
     expect(names().sort()).toEqual(['Checkout', 'Plan', 'Plan 2']);
     expect(opened?.info.name).toBe('Checkout');
     expect(state().current).toBe(opened?.info.id);
+    const blank = await model.importDrawings([{ name: 'Empty.json', text: '  \n' }]);
+    expect(blank).toEqual({ opened: null, refused: ['"Empty.json" isn\'t an Excalidraw drawing.'] });
     const none = await model.importDrawings([{ name: 'Sticky.excalidraw', text: UNREADABLE }]);
     expect(none.opened).toBeNull();
     expect(none.refused).toEqual([
@@ -503,6 +575,26 @@ describe('TABS: two tabs, one browser', () => {
     await one.model.rename('id-A', 'Renamed in one'); // tab one still has A's older edit time
     const [stored] = (await one.store.boards()).filter(({ id }) => id === 'id-A');
     expect(stored).toMatchObject({ name: 'Renamed in one', updated: 1_005_000 });
+  });
+
+  it('shows another tab’s version even after a selection reported while it was read', async () => {
+    const { one, two } = await twoTabs();
+    const scene = parse((await one.store.board('id-A'))?.text ?? '');
+    one.tick(1000);
+    one.model.changed('id-A', asScene(scene, 3), VIEW);
+    await one.model.flush();
+    const read = two.store.board.bind(two.store);
+    let selectDuringRead = true;
+    two.store.board = async (id) => {
+      const kept = await read(id);
+      if (selectDuringRead) {
+        selectDuringRead = false;
+        two.model.changed('id-A', asScene(scene, 0), MOVED); // a selection or a scroll: no change
+      }
+      return kept;
+    };
+    const again = await two.model.refresh();
+    expect(again?.scene.elements[0]?.version).toBe((SAMPLE.elements[0]?.version ?? 1) + 3);
   });
 
   it("keeps this tab's change that the browser refused, rather than show another tab's", async () => {

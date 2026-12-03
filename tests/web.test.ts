@@ -91,6 +91,18 @@ describe('KEEP: keeping the drawing as it changes', () => {
     expect(keeper.isKept('b')).toBe(true);
   });
 
+  it('writes a change undone back to the stored drawing, after the browser refused the change', async () => {
+    const { store, writes, fill } = fakeStore();
+    const keeper = new Keeper(store, () => {});
+    await keeper.keep('a', () => 'A', null); // stored
+    fill(true);
+    await keeper.keep('b', () => 'B', null); // refused: the page keeps B in memory meanwhile
+    fill(false);
+    await keeper.keep('a', () => 'A', null); // undone back to A, which must replace B
+    expect(writes).toEqual(['text:A', 'text:B', 'text:A']);
+    expect(keeper.isKept('a')).toBe(true);
+  });
+
   it('counts a write the browser refused as not kept: tries again, and warns once until a write succeeds', async () => {
     const { store, writes, fill } = fakeStore();
     const warn = vi.fn();

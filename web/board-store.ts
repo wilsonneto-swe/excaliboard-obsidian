@@ -27,7 +27,11 @@ export interface KeptBoard {
 
 /** What one write changes; each part is optional. */
 export interface BoardChanges {
-  /** The board's record: in a record stored already only its `fields` change (TABS), when they are named. */
+  /**
+   * The board's record: in a record stored already only its `fields` change (TABS), when they are named. With fields
+   * named and no record stored (another tab deleted the board), the record is written only with the drawing's text:
+   * a picture or a name alone doesn't bring a deleted board back, without its drawing.
+   */
   info?: BoardInfo;
   fields?: readonly (keyof BoardInfo)[];
   text?: string;
@@ -167,8 +171,11 @@ class IndexedBoardStore implements BoardStore {
       if (info) {
         const boards = transaction.objectStore(BOARDS);
         if (fields) {
-          const stored = boards.get(id);
-          stored.onsuccess = () => boards.put(mergeInfo(stored.result as BoardInfo | undefined, info, fields), id);
+          const request = boards.get(id);
+          request.onsuccess = () => {
+            const stored = request.result as BoardInfo | undefined;
+            if (stored || changes.text !== undefined) boards.put(mergeInfo(stored, info, fields), id);
+          };
         } else boards.put(info, id);
       }
       if (changes.text !== undefined) transaction.objectStore(TEXTS).put(changes.text, id);
@@ -223,7 +230,9 @@ export function memoryStore(): BoardStore & { readonly full: { value: boolean } 
     },
     put: (id, changes) =>
       write(() => {
-        if (changes.info) infos.set(id, mergeInfo(infos.get(id), changes.info, changes.fields));
+        const stored = infos.get(id);
+        if (changes.info && (stored || !changes.fields || changes.text !== undefined))
+          infos.set(id, mergeInfo(stored, changes.info, changes.fields));
         if (changes.text !== undefined) texts.set(id, changes.text);
         if (changes.view === null) views.delete(id);
         else if (changes.view) views.set(id, { ...changes.view });
@@ -240,52 +249,75 @@ export function memoryStore(): BoardStore & { readonly full: { value: boolean } 
 }
 
 /**
- * KEEP: what `store` refused to keep (its storage full), kept in memory while the page is open and read before what
- * the store has, so that a board the browser refused still opens, copies and downloads as it was drawn. What the store
- * takes later replaces it.
+ * KEEP: two writes of one board as one, the newer's values first: a record write changes the fields either names, or
+ * all of it when either names none.
+ */
+function combine(older: BoardChanges | undefined, newer: BoardChanges): BoardChanges {
+  if (!older) return newer;
+  const info = newer.info ?? older.info;
+  const fields =
+    older.info && newer.info
+      ? older.fields && newer.fields && [...new Set([...older.fields, ...newer.fields])]
+      : (newer.info ? newer.fields : older.fields);
+  const text = newer.text ?? older.text;
+  const view = newer.view !== undefined ? newer.view : older.view;
+  return {
+    ...(info ? { info } : {}),
+    ...(info && fields ? { fields } : {}),
+    ...(text !== undefined ? { text } : {}),
+    ...(view !== undefined ? { view } : {}),
+  };
+}
+
+/**
+ * KEEP: what `store` refused (its storage full), kept in memory while the page is open and read before what the store
+ * has, so that a board the browser refused still opens, copies and downloads as it was drawn, and a board whose
+ * deletion it refused stays deleted. A board's refused writes are tried again with its next write, as one: a board
+ * whose addition was refused is stored whole, drawing and all, by whatever write the store takes next.
  */
 export function withMemory(store: BoardStore): BoardStore {
-  const infos = new Map<string, BoardInfo>();
-  const texts = new Map<string, string>();
-  const views = new Map<string, ViewState | null>();
+  const refused = new Map<string, BoardChanges>();
+  const deleted = new Set<string>();
+  const deleteAgain = (): void => {
+    for (const id of deleted) void store.remove(id).then((done) => done && deleted.delete(id));
+  };
   return {
     lasting: store.lasting,
     async boards() {
-      const stored = await store.boards();
+      const stored = (await store.boards()).filter(({ id }) => !deleted.has(id));
       const ids = new Set(stored.map(({ id }) => id));
-      return [
-        ...stored.map((info) => infos.get(info.id) ?? info),
-        ...[...infos.values()].filter(({ id }) => !ids.has(id)),
-      ];
+      const patched = stored.map((info) => {
+        const changes = refused.get(info.id);
+        return changes?.info ? mergeInfo(info, changes.info, changes.fields) : info;
+      });
+      const added = [...refused].flatMap(([id, { info, text }]) =>
+        info && text !== undefined && !ids.has(id) && !deleted.has(id) ? [info] : [],
+      );
+      return [...patched, ...added];
     },
     async board(id) {
+      if (deleted.has(id)) return null;
+      const changes = refused.get(id);
       const stored = await store.board(id);
-      const text = texts.get(id) ?? stored?.text;
+      const text = changes?.text ?? stored?.text;
       if (text === undefined) return null;
-      return { text, view: views.has(id) ? (views.get(id) ?? null) : (stored?.view ?? null) };
+      return { text, view: changes?.view !== undefined ? changes.view : (stored?.view ?? null) };
     },
     async put(id, changes) {
-      const stored = await store.put(id, changes);
-      const { info, fields, text, view } = changes;
-      if (info) {
-        if (stored) infos.delete(id);
-        else infos.set(id, mergeInfo(infos.get(id), info, fields));
-      }
-      if (text !== undefined) {
-        if (stored) texts.delete(id);
-        else texts.set(id, text);
-      }
-      if (view !== undefined) {
-        if (stored) views.delete(id);
-        else views.set(id, view);
-      }
+      deleted.delete(id);
+      const before = refused.get(id);
+      const stored = await store.put(id, combine(before, changes));
+      if (!stored) refused.set(id, combine(refused.get(id), changes)); // with what is still refused, as it is now
+      else if (refused.get(id) === before) refused.delete(id); // else a write refused meanwhile waits its turn
+      if (stored && deleted.size) deleteAgain();
       return stored;
     },
-    remove(id) {
-      infos.delete(id);
-      texts.delete(id);
-      views.delete(id);
-      return store.remove(id);
+    async remove(id) {
+      refused.delete(id);
+      const done = await store.remove(id);
+      if (done) deleted.delete(id);
+      else deleted.add(id);
+      return done;
     },
     setting: (key) => store.setting(key),
     setSetting: (key, value) => store.setSetting(key, value),
