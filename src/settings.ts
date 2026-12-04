@@ -1,6 +1,6 @@
 /**
  * Two settings: the folder for new drawings (empty: where Obsidian puts new notes, in Settings > Files and links), and
- * the toolbar's mode (modes.ts), which the toolbar's own menu switches too. Obsidian builds the tab from
+ * the toolbar's mode (modes.ts), which the toolbar's last button switches too. Obsidian builds the tab from
  * getSettingDefinitions(), so the settings show up in the settings search, with a folder picker and a dropdown.
  */
 import { PluginSettingTab, type SettingDefinitionItem } from 'obsidian';
@@ -16,7 +16,7 @@ const PLACEHOLDER = 'Example: Drawings';
 const MODE_NAME = 'Toolbar';
 const MODE_DESC =
   'Simple shows the common system-design figures in the toolbar; full shows every figure, in a row of its own under ' +
-  "it. The menu after the toolbar's figures switches it too.";
+  "it. The toolbar's last button switches it too.";
 
 export class SettingsTab extends PluginSettingTab {
   constructor(private readonly plugin: ExcaliboardPlugin) {

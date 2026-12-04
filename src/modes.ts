@@ -1,5 +1,5 @@
 /**
- * MODES: what the toolbar offers (figure-tools.tsx), which its figures' menu switches between and the host keeps for
+ * MODES: what the toolbar offers (figure-tools.tsx), which its last button switches between and the host keeps for
  * the user: the plugin in its settings (data.json), the web version in the browser. No Excalidraw here, so that the
  * plugin's settings tab can list the modes without loading the editor.
  *  - System design (simple), the default: the common figures in the toolbar itself, after Excalidraw's rectangle.

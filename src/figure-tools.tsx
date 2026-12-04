@@ -2,24 +2,26 @@
  * The toolbar's system-design figures (figures.ts): their buttons and keys, and how a figure is placed and named.
  *  - TOOLBAR: Excalidraw's toolbar asks for these buttons through a build patch (esbuild.config.mjs FIGURES), in the
  *    places of its diamond and its ellipse, which it no longer shows. What it shows depends on the mode (modes.ts),
- *    which the menu after the figures switches, and the host keeps for the user (onModeChange):
+ *    which the host keeps for the user (onModeChange):
  *    - System design (simple), the default: the mode's figures in the toolbar, after Excalidraw's rectangle, as many
- *      as fit (figuresInBar).
+ *      as fit (figuresInBar). The toolbar ends with three menus: every other figure (those the mode leaves out, and
+ *      those it has no room for), Excalidraw's "More tools", and the mode.
  *    - System design (full): in the desktop layout, every figure in a row of its own under Excalidraw's tools, in
  *      groups (FIGURE_GROUPS): data, messages, clients and AI. Excalidraw's rectangle moves to the row too, first, as
  *      the box of a service: the toolbar keeps the tools that aren't shapes, and the row starts with the keys 2, 3
- *      and 4. The row stays clear of the panel Excalidraw opens on its left (figuresInRow).
+ *      and 4. The row stays clear of the panel Excalidraw opens on its left (figuresInRow), and ends with a menu of
+ *      the figures it has no room for. The toolbar ends with Excalidraw's "More tools" and the mode.
  *    In the phone layout, whose toolbar is a row of its own already, either mode puts the database in the diamond's
- *    place and the message in the ellipse's, and the mode's other figures in the menu; in the narrowest, the message
- *    joins them. The figures a toolbar has no room for are in the menu too, and an open sidebar takes room (roomOf).
+ *    place and the message in the ellipse's, then one menu with every other figure and the modes; in the narrowest,
+ *    the message joins them. An open sidebar takes room from the desktop layout's toolbar and row (roomOf).
  *  - KEYS: the database and the message have the digits of the places they took in the toolbar, 3 and 4, and every
  *    figure has a letter (SHORTCUTS), with Shift where the letter is taken: by one of Excalidraw's own keys (Q locks
  *    the tool, E is the eraser, T the text, P the pencil, L the line, A the arrow, O the ellipse, I the eyedropper, K
  *    the laser) or by another figure. The topic has P, for pub/sub; the stream K, for Kafka; the phone M, for mobile;
  *    the model I, for AI; and the agent loop O, for its shape. The database has D, the key of the diamond, whose place
  *    it took; O alone still gives Excalidraw's ellipse, which has no button any more. Every figure's key works in
- *    every mode, its button shown or not: a figure in use without a button of its own shows on the menu's button,
- *    selected, until it is placed.
+ *    every mode, its button shown or not: a figure in use without a button of its own shows on the button of the menu
+ *    that holds it, selected, until it is placed.
  *  - TOOL: each figure is one of Excalidraw's custom tools. As with its own shapes, Excalidraw switches back to the
  *    selection tool after one figure (unless the tool is locked), and undo takes the figure away in one step.
  *  - PLACE: a click puts the figure at its size, centred on the pointer; a drag sizes it from where it started. Shift
@@ -30,7 +32,7 @@
  */
 import { CaptureUpdateAction, FONT_FAMILY, viewportCoordsToSceneCoords } from '@excalidraw/excalidraw';
 import type { AppState, ExcalidrawImperativeAPI, PointerDownState } from '@excalidraw/excalidraw/types';
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { TOOLBAR_MODES, TOOLBAR_MODE_IDS, DEFAULT_TOOLBAR_MODE, type ToolbarMode } from './modes';
 import {
@@ -106,13 +108,13 @@ export const isPhoneLayout = (width: number, height: number): boolean =>
   width < 730 || (height < 500 && width < 1000);
 
 /**
- * TOOLBAR: sizes, in px. A button takes 40 (36 and the gap), a divider between groups 13 (1, its margins and the gap)
- * and the menu's button 40. The row is centred under the toolbar, and keeps 234 px clear on either side, for the
- * panel Excalidraw opens on the left of a selection (202 px from 16), and its padding. Excalidraw's menu, toolbar
- * (without the figures) and library button fill about 800 px of the desktop layout's top row. An open sidebar takes
- * 302 px.
+ * TOOLBAR: sizes, in px. A button takes 40 (36 and the gap), a divider between groups 13 (1, its margins and the gap),
+ * and the buttons of the figures' menu and of the mode's 40 each. The row is centred under the toolbar, and keeps
+ * 234 px clear on either side, for the panel Excalidraw opens on the left of a selection (202 px from 16), and its
+ * padding. Excalidraw's menu, toolbar (without the figures) and library button fill about 800 px of the desktop
+ * layout's top row. An open sidebar takes 302 px.
  */
-const ROW = { button: 40, divider: 13, menu: 40, side: 234, padding: 8, bar: 800, sidebar: 302 };
+const ROW = { button: 40, divider: 13, menu: 40, mode: 40, side: 234, padding: 8, bar: 800, sidebar: 302 };
 
 /**
  * TOOLBAR: the width the desktop layout's toolbar and row have room in: the editor's, without an open sidebar's.
@@ -123,10 +125,10 @@ export const roomOf = (state: Pick<AppState, 'width' | 'openSidebar'>): number =
 
 /**
  * TOOLBAR: how many of a mode's figures the desktop layout's toolbar holds after the rectangle (System design,
- * simple), in `width` px of room; the others are in the menu after them.
+ * simple), in `width` px of room, with the figures' menu and the mode's at its end; the others are in the first.
  */
 export function figuresInBar(width: number, count: number): number {
-  return Math.max(0, Math.min(count, Math.floor((width - ROW.bar - ROW.menu) / ROW.button)));
+  return Math.max(0, Math.min(count, Math.floor((width - ROW.bar - ROW.menu - ROW.mode) / ROW.button)));
 }
 
 /**
@@ -365,19 +367,8 @@ function RectangleButton(props: { group: string; checked: boolean; onSelect: () 
   );
 }
 
-/**
- * TOOLBAR: the figures a toolbar has no room for, in one menu drawn like Excalidraw's "More tools", and the modes.
- * Its button shows the figure in use when no button of its own shows it (one in the menu, or one the mode leaves out,
- * picked by its key), selected, as Excalidraw shows its own; or else that it holds more. A click elsewhere or Escape
- * closes the menu, as Excalidraw's own do.
- */
-function MoreFigures(props: {
-  kinds: readonly FigureKind[];
-  active: FigureKind | null;
-  onSelect: (kind: FigureKind) => void;
-  mode: ToolbarMode;
-  onMode: (mode: ToolbarMode) => void;
-}) {
+/** A menu's open state: a click elsewhere or Escape closes it, as Excalidraw's own menus. */
+function useMenu(): [boolean, (open: boolean) => void, RefObject<HTMLDivElement>] {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -398,20 +389,67 @@ function MoreFigures(props: {
       doc.removeEventListener('keydown', onKeyDown, true);
     };
   }, [open]);
-  const { kinds } = props;
+  return [open, setOpen, ref];
+}
+
+/** MODES: the items that switch the mode, under their heading, the one in use checked. */
+function ModeItems(props: { mode: ToolbarMode; onMode: (mode: ToolbarMode) => void; close: () => void }) {
+  return (
+    <>
+      <div className="dropdown-menu-group-title">Mode</div>
+      {TOOLBAR_MODE_IDS.map((id) => (
+        <button
+          key={id}
+          type="button"
+          role="menuitemradio"
+          aria-checked={id === props.mode}
+          className={classes(
+            'dropdown-menu-item dropdown-menu-item-base',
+            id === props.mode && 'dropdown-menu-item--selected',
+          )}
+          data-testid={`toolbar-mode-${id}`}
+          onClick={() => {
+            props.close();
+            props.onMode(id);
+          }}
+        >
+          <div className="dropdown-menu-item__icon">{id === props.mode && CHECK_ICON}</div>
+          <div className="dropdown-menu-item__text">{TOOLBAR_MODES[id].title}</div>
+        </button>
+      ))}
+    </>
+  );
+}
+
+/**
+ * TOOLBAR: the figures without a button, in one menu drawn like Excalidraw's "More tools": those the mode leaves out,
+ * and those a narrow toolbar or row has no room for. The phone layout's has the modes too. Its button shows the figure
+ * in use when no button of its own shows it (picked here, or by its key), selected, as Excalidraw shows its own; or
+ * else that it holds more figures. At the end of the desktop layout's toolbar (`end`), it comes before Excalidraw's
+ * "More tools" (styles.css).
+ */
+function MoreFigures(props: {
+  kinds: readonly FigureKind[];
+  active: FigureKind | null;
+  onSelect: (kind: FigureKind) => void;
+  end?: boolean | undefined;
+  modes?: { mode: ToolbarMode; onMode: (mode: ToolbarMode) => void } | undefined;
+}) {
+  const [open, setOpen, ref] = useMenu();
+  const { kinds, modes } = props;
   const inUse = props.active;
   const titles = kinds.map((kind) => FIGURES[kind].title).join(', ');
-  const mode = TOOLBAR_MODES[props.mode].title;
+  const mode = modes && TOOLBAR_MODES[modes.mode].title;
   return (
-    <div className="excaliboard-more-figures" ref={ref}>
+    <div className={classes('excaliboard-more-figures', !!props.end && 'excaliboard-more-figures--end')} ref={ref}>
       <button
         type="button"
         className={classes(
           'dropdown-menu-button App-toolbar__extra-tools-trigger',
           !!inUse && 'App-toolbar__extra-tools-trigger--selected',
         )}
-        title={kinds.length ? `More figures: ${titles}. Mode: ${mode}` : `Mode: ${mode}`}
-        aria-label={kinds.length ? 'More figures, and the mode' : 'The mode'}
+        title={[kinds.length ? `More figures: ${titles}` : '', mode ? `Mode: ${mode}` : ''].filter(Boolean).join('. ')}
+        aria-label={modes ? 'More figures, and the mode' : 'More figures'}
         aria-expanded={open}
         data-testid="toolbar-more-figures"
         onClick={() => setOpen(!open)}
@@ -443,28 +481,52 @@ function MoreFigures(props: {
                 <div className="dropdown-menu-item__shortcut">{keysOf(kind)}</div>
               </button>
             ))}
-            {kinds.length > 0 && <div className="excaliboard-more-figures__separator" />}
-            <div className="dropdown-menu-group-title">Mode</div>
-            {TOOLBAR_MODE_IDS.map((id) => (
-              <button
-                key={id}
-                type="button"
-                role="menuitemradio"
-                aria-checked={id === props.mode}
-                className={classes(
-                  'dropdown-menu-item dropdown-menu-item-base',
-                  id === props.mode && 'dropdown-menu-item--selected',
-                )}
-                data-testid={`toolbar-mode-${id}`}
-                onClick={() => {
-                  setOpen(false);
-                  props.onMode(id);
-                }}
-              >
-                <div className="dropdown-menu-item__icon">{id === props.mode && CHECK_ICON}</div>
-                <div className="dropdown-menu-item__text">{TOOLBAR_MODES[id].title}</div>
-              </button>
-            ))}
+            {modes && kinds.length > 0 && <div className="excaliboard-more-figures__separator" />}
+            {modes && <ModeItems mode={modes.mode} onMode={modes.onMode} close={() => setOpen(false)} />}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * MODES: the mode's button, last in the desktop layout's toolbar, after Excalidraw's "More tools" (styles.css), and
+ * its menu. Its icon shows the toolbar the mode draws on the page: one bar, or a second row under it.
+ */
+function ModeMenu(props: { mode: ToolbarMode; onMode: (mode: ToolbarMode) => void }) {
+  const [open, setOpen, ref] = useMenu();
+  const { row, title } = TOOLBAR_MODES[props.mode];
+  return (
+    <div className="excaliboard-more-figures excaliboard-mode" ref={ref}>
+      <button
+        type="button"
+        className="dropdown-menu-button App-toolbar__extra-tools-trigger"
+        title={`Mode: ${title}`}
+        aria-label="Mode"
+        aria-expanded={open}
+        data-testid="toolbar-mode"
+        onClick={() => setOpen(!open)}
+      >
+        <svg
+          aria-hidden="true"
+          focusable="false"
+          role="img"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <path d={row ? 'M7.5 8.5h9M9.5 12.5h5' : 'M7.5 8.5h9'} strokeWidth={2.5} />
+        </svg>
+      </button>
+      {open && (
+        <div className="dropdown-menu excaliboard-more-figures__menu excaliboard-mode__menu">
+          <div className="Island dropdown-menu-container" style={{ '--padding': 2, zIndex: 2 } as CSSProperties}>
+            <ModeItems mode={props.mode} onMode={props.onMode} close={() => setOpen(false)} />
           </div>
         </div>
       )}
@@ -582,6 +644,8 @@ export class FigureTools {
     const row = TOOLBAR_MODES[this.mode].row && !phone;
     // The rectangle moves to the row of the full mode; elsewhere it stays Excalidraw's.
     if (value === 'rectangle') return row ? null : undefined;
+    // The ellipse's place stays empty, but in the phone layout.
+    if (value === 'ellipse' && !phone) return null;
     const button = (kind: FigureKind) => (
       <FigureButton
         key={kind}
@@ -591,66 +655,88 @@ export class FigureTools {
         onSelect={() => this.select(kind)}
       />
     );
-    // The figure in use, for the menu's button, when no button of its own shows it.
-    const menu = (rest: readonly FigureKind[], buttons: readonly FigureKind[]) => (
-      <MoreFigures
-        key="more"
-        kinds={rest}
-        active={active !== null && !buttons.includes(active) ? active : null}
-        onSelect={(kind) => this.select(kind)}
-        mode={this.mode}
-        onMode={(mode) => this.changeMode(mode)}
-      />
-    );
+    // A figure or a mode picked in a menu, which gives the keys back to the editor, as Excalidraw does after a tool.
+    const pick = (kind: FigureKind) => {
+      this.select(kind);
+      this.focusEditor();
+    };
+    const pickMode = (mode: ToolbarMode) => {
+      this.changeMode(mode);
+      this.focusEditor();
+    };
+    // The figures without a button, in their groups' order, and the figure in use if it is one of them.
+    const more = (buttons: readonly FigureKind[], where: { end?: true; modes?: true } = {}) => {
+      const rest = IN_ORDER.filter((kind) => !buttons.includes(kind));
+      if (rest.length === 0 && !where.modes) return null;
+      return (
+        <MoreFigures
+          key="more"
+          kinds={rest}
+          active={active !== null && rest.includes(active) ? active : null}
+          onSelect={pick}
+          end={where.end}
+          modes={where.modes && { mode: this.mode, onMode: pickMode }}
+        />
+      );
+    };
+    const modeMenu = <ModeMenu key="mode" mode={this.mode} onMode={pickMode} />;
     if (row) {
-      // The figures' row, under the toolbar, in the diamond's place; the ellipse's stays empty.
-      if (value === 'ellipse') return null;
+      // The figures' row, under the toolbar, in the diamond's place; the mode's menu, at the toolbar's end.
       const shown = kinds.slice(0, figuresInRow(room));
       return (
-        <FigureRow key={value}>
-          <RectangleButton
-            group={this.group}
-            checked={state?.activeTool.type === 'rectangle'}
-            onSelect={() => this.getApi()?.setActiveTool({ type: 'rectangle' })}
-          />
-          {FIGURE_GROUPS.map((group, g) => {
-            const inGroup = group.filter((kind) => shown.includes(kind));
-            return (
-              inGroup.length > 0 && (
-                <Fragment key={group[0]}>
-                  {g > 0 && <div className="App-toolbar__divider" />}
-                  {inGroup.map((kind) => button(kind))}
-                </Fragment>
-              )
-            );
-          })}
-          {menu(kinds.slice(shown.length), shown)}
-        </FigureRow>
+        <Fragment key={value}>
+          <FigureRow>
+            <RectangleButton
+              group={this.group}
+              checked={state?.activeTool.type === 'rectangle'}
+              onSelect={() => this.getApi()?.setActiveTool({ type: 'rectangle' })}
+            />
+            {FIGURE_GROUPS.map((group, g) => {
+              const inGroup = group.filter((kind) => shown.includes(kind));
+              return (
+                inGroup.length > 0 && (
+                  <Fragment key={group[0]}>
+                    {g > 0 && <div className="App-toolbar__divider" />}
+                    {inGroup.map((kind) => button(kind))}
+                  </Fragment>
+                )
+              );
+            })}
+            {more(shown)}
+          </FigureRow>
+          {modeMenu}
+        </Fragment>
       );
     }
     if (phone) {
-      if (value === 'diamond') return <Fragment key={value}>{kinds.includes('database') && button('database')}</Fragment>;
+      const database: FigureKind[] = kinds.includes('database') ? ['database'] : [];
+      if (value === 'diamond') return <Fragment key={value}>{database.map((kind) => button(kind))}</Fragment>;
       const inline = phoneButtons(width).filter((kind) => kinds.includes(kind));
       return (
         <Fragment key={value}>
           {inline.map((kind) => button(kind))}
-          {menu(
-            kinds.filter((kind) => kind !== 'database' && !inline.includes(kind)),
-            kinds.includes('database') ? ['database', ...inline] : inline,
-          )}
+          {more([...database, ...inline], { modes: true })}
         </Fragment>
       );
     }
-    // The desktop layout's one bar: the mode's figures after the rectangle, as many as fit, then the menu.
-    if (value === 'ellipse') return null;
+    // The desktop layout's one bar: the mode's figures after the rectangle, as many as fit; its menus at its end.
     const inline = kinds.slice(0, figuresInBar(room, kinds.length));
     return (
       <Fragment key={value}>
         {inline.map((kind) => button(kind))}
-        {menu(kinds.slice(inline.length), inline)}
+        {more(inline, { end: true })}
+        {modeMenu}
       </Fragment>
     );
   };
+
+  /**
+   * TOOLBAR: gives the keys to the editor, after a menu: the item picked goes away with it, and the keys with it to the
+   * page, where neither Excalidraw nor the figures hear them. Excalidraw does the same after its own tools.
+   */
+  private focusEditor(): void {
+    this.container.querySelector<HTMLElement>('.excalidraw-container')?.focus({ preventScroll: true });
+  }
 
   /** MODES: switches the toolbar to `mode`, which the host keeps for the user and draws (onModeChange). */
   changeMode(mode: ToolbarMode): void {

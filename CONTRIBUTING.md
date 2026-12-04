@@ -75,7 +75,8 @@ and Excalidraw gets touch.
   - `editor.tsx`: React and Excalidraw, which run only when the first drawing opens.
   - `scene.ts`: reading, writing and fingerprinting a drawing file.
   - `figures.ts`: the system-design figures, built from Excalidraw's own elements. `figure-tools.tsx`: their buttons
-    (a row of their own under the toolbar in the desktop layout, a menu in the phone layout), their keys, and placing
+    (by mode, `modes.ts`: in the toolbar or a row of their own under it, with a menu of the others and the mode's
+    menu at the toolbar's end; in the phone layout, one menu for all but two), their keys, and placing
     and naming a figure. A new figure needs its kind and size (`FIGURE_KINDS`, `FIGURES`) and its drawing (`DRAW`) in
     `figures.ts`; its key, its icon and its group (`SHORTCUTS`, `ICONS`, `FIGURE_GROUPS`) in `figure-tools.tsx`; its
     key in the README's Keys and in the web version's welcome drawing (`web/welcome.excalidraw`, whose test checks

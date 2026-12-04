@@ -52,8 +52,8 @@
   display: none;
 }
 
-/* FIGURES (src/figure-tools.tsx): the menu of the figures that a narrow toolbar has no room for, under its button, as
-   Excalidraw puts its "More tools" menu under its own. */
+/* FIGURES (src/figure-tools.tsx): the menu of the figures without a button, under its button, as Excalidraw puts its
+   "More tools" menu under its own. */
 .excaliboard-view .excaliboard-more-figures {
   position: relative;
   display: flex;
@@ -67,7 +67,27 @@
 .excaliboard-view .excaliboard-more-figures__menu .dropdown-menu-item__shortcut {
   white-space: nowrap;
 }
-/* MODES: the line between the figures and the modes in the menu, as Excalidraw draws its menus' separators. */
+/* TOOLBAR, MODES (figure-tools.tsx): the desktop layout's toolbar ends with three menus: the figures without a button,
+   Excalidraw's "More tools" (its button, in the toolbar itself), and the mode. Excalidraw's toolbar is a grid, which
+   places its items in their order: the figures' menus are drawn in the diamond's place, and go to the end. Their menus
+   open under them, on their right edge, as Excalidraw's. */
+.excaliboard-view .excalidraw .App-toolbar .Stack_horizontal > .excaliboard-more-figures--end {
+  order: 1;
+}
+.excaliboard-view .excalidraw .App-toolbar .Stack_horizontal:has(> .excaliboard-mode)
+  > .App-toolbar__extra-tools-trigger {
+  order: 2;
+}
+.excaliboard-view .excalidraw .App-toolbar .Stack_horizontal > .excaliboard-mode {
+  order: 3;
+}
+.excaliboard-view .excaliboard-more-figures--end > .excaliboard-more-figures__menu,
+.excaliboard-view .excaliboard-mode > .excaliboard-more-figures__menu {
+  left: auto;
+  right: 0;
+}
+/* MODES: the line between the figures and the modes in the phone layout's menu, as Excalidraw draws its menus'
+   separators. */
 .excaliboard-view .excaliboard-more-figures__separator {
   height: 1px;
   margin: 0.5rem 0;
