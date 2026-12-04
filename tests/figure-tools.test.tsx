@@ -113,27 +113,30 @@ describe('TOOLBAR', () => {
     const { tools } = setup({ width: 1400 });
     const row = markup(tools.renderShape('diamond'));
     expect(row).toContain('class="Island excaliboard-figures-row"');
-    expect(ids(tools.renderShape('diamond'))).toEqual(FIGURE_GROUPS.flat());
-    expect(FIGURE_GROUPS.map((group) => group.length)).toEqual([2, 4, 3, 5]);
+    expect(ids(tools.renderShape('diamond'))).toEqual(['rectangle', ...FIGURE_GROUPS.flat()]); // the rectangle first
+    expect(FIGURE_GROUPS.map((group) => group.length)).toEqual([2, 5, 3, 5]);
     expect(row.match(/App-toolbar__divider/g)).toHaveLength(3); // between the groups
     expect(row).toContain('title="Database — D or 3"');
     expect(row).toContain('aria-keyshortcuts="D 3"');
     expect(row).toContain('title="Phone — Shift+M"');
     expect(row).toContain('title="Agent loop — Shift+O"');
     const labels = [...row.matchAll(/class="ToolIcon__keybinding">([^<]*)</g)].map(([, label]) => label);
-    expect(labels).toEqual(['3', '4', 'U', 'B', 'N']); // a key with Shift is in the tooltip only
+    expect(labels).toEqual(['2', '3', '4', 'U', 'B', 'N']); // a key with Shift is in the tooltip only
+    expect(row).toContain('title="Rectangle — R or 2"');
     expect(tools.renderShape('ellipse')).toBeNull(); // its place stays empty
-    for (const shape of ['selection', 'rectangle', 'arrow', 'line', 'freedraw', 'text', 'image', 'eraser'])
+    expect(tools.renderShape('rectangle')).toBeNull(); // in the row now
+    for (const shape of ['selection', 'arrow', 'line', 'freedraw', 'text', 'image', 'eraser'])
       expect(tools.renderShape(shape), shape).toBeUndefined(); // Excalidraw draws its own
   });
 
   it("folds the figures the row has no room for into its last button's menu, drawn like Excalidraw's \"More tools\"", () => {
     const shown = (width: number) => ids(setup({ width }).tools.renderShape('diamond'));
-    expect(shown(1000)).toEqual([...FIGURE_GROUPS.flat().slice(0, 11), 'more-figures']);
-    expect(shown(800)).toEqual(['database', 'table', 'message', 'event', 'queue', 'topic', 'more-figures']);
+    expect(shown(1000)).toEqual(['rectangle', ...FIGURE_GROUPS.flat().slice(0, 10), 'more-figures']);
+    expect(shown(800)).toEqual(['rectangle', 'database', 'table', 'message', 'event', 'queue', 'more-figures']);
+    expect(figuresInRow(2000)).toBe(FIGURE_GROUPS.flat().length);
     expect(markup(setup({ width: 800 }).tools.renderShape('diamond'))).toContain('App-toolbar__extra-tools-trigger');
     // The row stays clear of the panel Excalidraw opens on the left of a selection.
-    expect([1400, 1075, 1074, 1000, 800, 730].map(figuresInRow)).toEqual([14, 14, 12, 11, 6, 5]);
+    expect([1400, 1155, 1154, 1000, 800, 730].map(figuresInRow)).toEqual([15, 15, 13, 10, 5, 4]);
   });
 
   it("shows on the menu's button the figure in use when it is one of its figures, or else that it holds more", () => {
@@ -150,6 +153,7 @@ describe('TOOLBAR', () => {
 
   it("puts the database and the message in the diamond's and the ellipse's places in the phone layout, and the rest in a menu", () => {
     const phone = setup({ width: 600 }).tools;
+    expect(phone.renderShape('rectangle')).toBeUndefined(); // Excalidraw's own, in its toolbar
     expect(ids(phone.renderShape('diamond'))).toEqual(['database']);
     expect(ids(phone.renderShape('ellipse'))).toEqual(['message', 'more-figures']);
     expect(ids(setup({ width: 400 }).tools.renderShape('ellipse'))).toEqual(['more-figures']);
@@ -192,6 +196,7 @@ describe('TOOLBAR', () => {
       [{ key: 'T', shiftKey: true }, 'table'],
       [{ key: 'u' }, 'user'],
       [{ key: 'P', shiftKey: true }, 'topic'],
+      [{ key: 'K', shiftKey: true }, 'stream'],
       [{ key: 'M', shiftKey: true }, 'phone'],
       [{ key: 'b' }, 'browser'],
       [{ key: 'I', shiftKey: true }, 'model'],
@@ -244,6 +249,7 @@ describe('TOOLBAR', () => {
       'Shift+T',
       'U',
       'Shift+P',
+      'Shift+K',
       'Shift+M',
       'B',
       'Shift+I',

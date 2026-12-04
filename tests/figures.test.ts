@@ -66,6 +66,8 @@ describe('PLAIN: a figure', () => {
     expect(types('table')).toEqual(['rectangle', 'text', 'rectangle', 'text']);
     expect(types('user')).toEqual(['rectangle', 'ellipse', 'line', 'line', 'line', 'text']);
     expect(types('topic')).toEqual(['line', 'ellipse', 'rectangle', 'text']);
+    // A pipe, its two lanes (three partitions) and its name under it.
+    expect(types('stream')).toEqual(['line', 'ellipse', 'rectangle', 'line', 'line', 'text']);
     // The body, the screen, the speaker and the home bar.
     expect(types('phone')).toEqual(['rectangle', 'line', 'line', 'line', 'text']);
     // The window, its title bar, three dots and the address bar.
@@ -149,12 +151,22 @@ describe('BODY', () => {
     expect(body).toMatchObject({ x: 100, y: 100, width: 240, height: 100, opacity: 0, strokeColor: 'transparent' });
   });
 
-  it('is the invisible part of a topic left of its end, so that arrows from the right bind to the end', () => {
-    const { elements } = build('topic');
-    const [end] = ofType(elements, 'ellipse');
-    const [body] = ofType(elements, 'rectangle');
-    expect(end).toMatchObject({ x: 300, y: 40, width: 40, height: 160 }); // an eighth of the height on each side
-    expect(body).toMatchObject({ x: 100, y: 40, width: 200, height: 160, opacity: 0, strokeColor: 'transparent' });
+  it('is the invisible part of a topic or a stream left of its end, so that arrows from the right bind to the end', () => {
+    for (const kind of ['topic', 'stream'] as const) {
+      const { elements } = build(kind);
+      const [end] = ofType(elements, 'ellipse');
+      const [body] = ofType(elements, 'rectangle');
+      expect(end, kind).toMatchObject({ x: 300, y: 40, width: 40, height: 160 }); // an eighth of the height a side
+      expect(body, kind).toMatchObject({ x: 100, y: 40, width: 200, height: 160, opacity: 0 });
+    }
+    // A stream's lanes run along its body to its end, a third and two thirds down: three partitions.
+    const lanes = ofType(build('stream').elements, 'line').slice(1);
+    expect(lanes.map((lane) => [lane.x, lane.width])).toEqual([
+      [120, 180],
+      [120, 180],
+    ]);
+    expect(lanes[0]?.y).toBeCloseTo(40 + 160 / 3);
+    expect(lanes[1]?.y).toBeCloseTo(40 + (2 * 160) / 3);
   });
 
   it('DETAILS: draws only the body as a shape arrows bind to; what is inside or on it is lines', () => {
@@ -202,7 +214,7 @@ describe('NAME', () => {
   });
 
   it('is a text under the other figures, centred on them, which Excalidraw keeps centred as it grows', () => {
-    for (const kind of ['message', 'queue', 'event', 'user', 'phone', 'browser', 'model', 'network', 'agent', 'loop'] as const) {
+    for (const kind of ['message', 'queue', 'event', 'user', 'stream', 'phone', 'browser', 'model', 'network', 'agent', 'loop'] as const) {
       const { elements, nameTarget, nameId } = build(kind);
       const name = elements.find((el) => el.id === nameId)!;
       expect(nameTarget, kind).toBe(nameId);

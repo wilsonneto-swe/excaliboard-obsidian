@@ -1,7 +1,7 @@
 /**
  * The system-design figures the toolbar offers next to Excalidraw's own shapes (figure-tools.tsx): a database and a
- * table; a message, an event, a queue and a topic; a user, a phone and a browser; and for AI, a model, a neural
- * network, an LLM, an agent and an agent loop. This module builds a figure's elements from a box and the editor's
+ * table; a message, an event, a queue, a topic and a stream; a user, a phone and a browser; and for AI, a model, a
+ * neural network, an LLM, an agent and an agent loop. This module builds a figure's elements from a box and the editor's
  * current style; it never touches the page or the scene.
  *  - PLAIN: a figure is Excalidraw's own elements (rectangles, an ellipse, lines and text) in one group, so a drawing
  *    that holds figures stays a plain Excalidraw file: excalidraw.com opens it and draws it the same, and editor.tsx
@@ -11,7 +11,8 @@
  *    an invisible one (no stroke, no fill, opacity 0), which a new colour, fill or stroke for the whole figure leaves
  *    invisible. Lines can't take arrows or a label in Excalidraw, so a user drawn with lines alone would let arrows
  *    go. A database's body is the part under its lid, which is an ellipse: arrows from above bind to the lid, and the
- *    name is centred under it. A topic is a database on its side: its body is the part left of its end.
+ *    name is centred under it. A topic is a database on its side: its body is the part left of its end. A stream is
+ *    a topic with lanes along it, its partitions.
  *  - DETAILS: what is drawn inside or on a body (a phone's screen, a browser's address bar, dots, eyes, stars, the
  *    event's badge) is lines, closed where they are shapes, which arrows don't bind to: an arrow pointed at a phone
  *    stops at the phone, not at its screen. A dot is filled with the stroke's colour; the event's badge and a
@@ -47,6 +48,7 @@ export const FIGURE_KINDS = [
   'table',
   'user',
   'topic',
+  'stream',
   'phone',
   'browser',
   'model',
@@ -101,6 +103,7 @@ export const FIGURES: Record<FigureKind, FigureSpec> = {
   table: { title: 'Table', width: 200, height: 120, minWidth: 80, minHeight: 80 },
   user: { title: 'User', width: 40, height: 80, minWidth: 20, minHeight: 40 },
   topic: { title: 'Topic', width: 200, height: 60, minWidth: 60, minHeight: 30 },
+  stream: { title: 'Stream', width: 200, height: 60, minWidth: 60, minHeight: 30 },
   phone: { title: 'Phone', width: 50, height: 88, minWidth: 20, minHeight: 36 },
   browser: { title: 'Browser', width: 128, height: 88, minWidth: 48, minHeight: 36 },
   model: { title: 'Model', width: 76, height: 76, minWidth: 30, minHeight: 30 },
@@ -347,6 +350,38 @@ class Builder {
   }
 }
 
+/**
+ * A database on its side, as topics and streams are drawn, in a box of `w` x `h`: its outline (the back of its left
+ * end, its top, the outer edge of its right end and its bottom), closed so that a fill fills it, its right end over
+ * it, and the body left of that end, which holds `name` when it is given. The outline is one smooth curve through its
+ * points (see along), which starts and ends at the middle of the left end, where the curve is upright. Returns the
+ * ends' half width.
+ */
+function pipe(b: Builder, w: number, h: number, name?: string): number {
+  const ry = h / 2;
+  const rx = Math.min(h * 0.125, w / 4);
+  const end = arc(w - rx, ry, rx, ry, -Math.PI / 2, Math.PI / 2);
+  const gap = firstGap(end);
+  b.line(
+    'outline',
+    [
+      ...arc(rx, ry, rx, ry, Math.PI, 1.5 * Math.PI),
+      ...along([rx, 0], [w - rx, 0], gap),
+      ...end,
+      ...along([w - rx, h], [rx, h], gap),
+      ...arc(rx, ry, rx, ry, Math.PI / 2, Math.PI),
+    ],
+    true,
+  );
+  b.ellipse('end', { x: w - 2 * rx, y: 0, width: 2 * rx, height: h });
+  b.rectangle(
+    'body',
+    { x: 0, y: 0, width: w - 2 * rx, height: h },
+    { visible: false, ...(name ? { label: { text: name } } : {}) },
+  );
+  return rx;
+}
+
 /** The shapes, drawn in a box of `width` x `height` at (0, 0). */
 const DRAW: Record<FigureKind, (b: Builder, width: number, height: number) => void> = {
   // A cylinder: its outline (the lid's back edge, the sides and the base's front edge), closed so that a fill fills it,
@@ -452,32 +487,19 @@ const DRAW: Record<FigureKind, (b: Builder, width: number, height: number) => vo
     ]);
     b.nameBelow(FIGURES.user.title);
   },
-  // A database on its side, as streams and pub/sub topics are drawn: its outline (the back of its left end, its top,
-  // the outer edge of its right end and its bottom), closed so that a fill fills it, its right end over it, and the
-  // body (with the name) left of that end. The outline is one smooth curve through its points (see along), which
-  // starts and ends at the middle of the left end, where the curve is upright.
+  // A pub/sub topic: a database on its side (pipe), its name on its body.
   topic(b, w, h) {
-    const ry = h / 2;
-    const rx = Math.min(h * 0.125, w / 4);
-    const end = arc(w - rx, ry, rx, ry, -Math.PI / 2, Math.PI / 2);
-    const gap = firstGap(end);
-    b.line(
-      'outline',
-      [
-        ...arc(rx, ry, rx, ry, Math.PI, 1.5 * Math.PI),
-        ...along([rx, 0], [w - rx, 0], gap),
-        ...end,
-        ...along([w - rx, h], [rx, h], gap),
-        ...arc(rx, ry, rx, ry, Math.PI / 2, Math.PI),
-      ],
-      true,
-    );
-    b.ellipse('end', { x: w - 2 * rx, y: 0, width: 2 * rx, height: h });
-    b.rectangle(
-      'body',
-      { x: 0, y: 0, width: w - 2 * rx, height: h },
-      { visible: false, label: { text: FIGURES.topic.title } },
-    );
+    pipe(b, w, h, FIGURES.topic.title);
+  },
+  // A stream: a pipe with lanes along it, its partitions, and its name under it, clear of the lanes.
+  stream(b, w, h) {
+    const rx = pipe(b, w, h);
+    for (const [i, t] of [1 / 3, 2 / 3].entries())
+      b.line(`lane-${i}`, [
+        [rx, h * t],
+        [w - 2 * rx, h * t],
+      ]);
+    b.nameBelow(FIGURES.stream.title);
   },
   // A smartphone: its body, its screen, the speaker and the home bar.
   phone(b, w, h) {

@@ -22,12 +22,13 @@ that Excalidraw doesn't: what it remembers for you, such as where you left each 
   from the library's menu, in the drawing you added it in), image export (PNG, SVG and the clipboard) and Excalidraw's
   own shortcuts.
   Web embeds, the AI tools and Mermaid import are left out.
-- **System-design figures.** Fourteen, in a row of their own under Excalidraw's tools, in four groups: a database
-  and a table; a message, an event (an envelope with a bolt), a queue and a topic; a user, a phone and a browser; and
-  for AI, a model, a neural network, an LLM, an agent and an agent loop. Each has a key of its own ([Keys](#keys)).
-  Click to place a figure, or drag to size it; its name is selected, ready to type over. Arrows attach to it and
-  follow it. A figure is Excalidraw's own lines, rectangles and text in a group, so the drawing stays a plain file
-  that excalidraw.com draws the same ([How it works](#how-it-works)). In a narrow window, the figures the row has no
+- **System-design figures.** Fifteen, in a row of their own under Excalidraw's tools, after the rectangle (the box
+  of a service), in four groups: a database and a table; a message, an event (an envelope with a bolt), a queue, a
+  topic and a stream (a topic with lanes, its partitions); a user, a phone and a browser; and for AI, a model, a
+  neural network, an LLM, an agent and an agent loop. Each has a key of its own ([Keys](#keys)). Click to place a
+  figure, or drag to size it; its name is selected, ready to type over. Arrows attach to it and follow it. A figure
+  is Excalidraw's own lines, rectangles and text in a group, so the drawing stays a plain file that excalidraw.com
+  draws the same ([How it works](#how-it-works)). In a narrow window, the figures the row has no
   room for share the menu at its end, and on a phone-sized screen all but the database and the message do.
 - **Plain files.** A drawing is standard Excalidraw JSON, images included, with nothing added. Keys that another
   tool put at the top of the file are kept when Excaliboard saves it.
@@ -117,7 +118,7 @@ in a drawing for the full list. A few:
 | --- | --- |
 | R, O, A, L, P, T | Rectangle, ellipse, arrow, line, pencil, text (the ellipse has no button any more) |
 | D or 3, Shift+T | Database, table |
-| M or 4, Shift+E, Shift+Q, Shift+P | Message, event, queue, topic (P for pub/sub) |
+| M or 4, Shift+E, Shift+Q, Shift+P, Shift+K | Message, event, queue, topic (P for pub/sub), stream (K for Kafka) |
 | U, Shift+M, B | User, phone (M for mobile), browser |
 | Shift+I, N, Shift+L, Shift+A, Shift+O | Model (I for AI), neural network, LLM, agent, agent loop (O for its shape) |
 | V or 1, H, E | Select, hand (pan), eraser |
@@ -208,7 +209,8 @@ diagram, a weekend trip plan, and a short tour of Excaliboard itself. Copy the f
   whole, rather than only the letters used, as Excalidraw itself does when subsetting fails.
 - **Figures.** A figure is Excalidraw's own elements in one group, which excalidraw.com and other Excalidraw editors
   draw the same and move as one. A database is a closed line for its outline, an ellipse for its lid and, under the
-  lid, a rectangle that holds its name and takes arrows; a topic is a database on its side; a table is two
+  lid, a rectangle that holds its name and takes arrows; a topic is a database on its side, and a stream a topic
+  with two lanes along it; a table is two
   rectangles, its name and its columns; an LLM is a rectangle that holds its name, with its pins; the other figures
   are a rectangle that takes arrows, its outline drawn (the envelope, the phone, the window, the robot's head) or
   invisible (a user, a network, an agent loop: no stroke, no fill and an opacity of 0, so a new colour or fill for the

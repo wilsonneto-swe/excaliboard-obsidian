@@ -2,16 +2,17 @@
  * The toolbar's system-design figures (figures.ts): their buttons and keys, and how a figure is placed and named.
  *  - TOOLBAR: Excalidraw's toolbar asks for these buttons through a build patch (esbuild.config.mjs FIGURES), in the
  *    places of its diamond and its ellipse, which it no longer shows. In the desktop layout, the figures have a row of
- *    their own under Excalidraw's tools, in groups (FIGURE_GROUPS): data, messages, clients and AI. The row stays
- *    clear of the panel Excalidraw opens on its left; the figures it has no room for share its last button's menu
- *    (figuresInRow). In the phone layout, whose toolbar is a row of its own already, the database takes the diamond's
+ *    their own under Excalidraw's tools, in groups (FIGURE_GROUPS): data, messages, clients and AI. Excalidraw's
+ *    rectangle moves to the row too, first, as the box of a service: the toolbar keeps the tools that aren't shapes,
+ *    and the row starts with the keys 2, 3 and 4. The row stays clear of the panel Excalidraw opens on its left; the
+ *    figures it has no room for share its last button's menu (figuresInRow). In the phone layout, whose toolbar is a row of its own already, the database takes the diamond's
  *    place and the message the ellipse's, and the other figures share one menu after them; in the narrowest, the
  *    message joins them.
  *  - KEYS: the database and the message have the digits of the places they took in the toolbar, 3 and 4, and every
  *    figure has a letter (SHORTCUTS), with Shift where the letter is taken: by one of Excalidraw's own keys (Q locks
  *    the tool, E is the eraser, T the text, P the pencil, L the line, A the arrow, O the ellipse, I the eyedropper) or
- *    by another figure. The topic has P, for pub/sub; the phone M, for mobile; the model I, for AI; and the agent
- *    loop O, for its shape. The database has D, the key of the diamond, whose place it took; O alone still gives
+ *    by another figure. The topic has P, for pub/sub; the stream K, for Kafka; the phone M, for mobile; the model I,
+ *    for AI; and the agent loop O, for its shape. (K alone is Excalidraw's laser pointer.) The database has D, the key of the diamond, whose place it took; O alone still gives
  *    Excalidraw's ellipse, which has no button any more.
  *  - TOOL: each figure is one of Excalidraw's custom tools. As with its own shapes, Excalidraw switches back to the
  *    selection tool after one figure (unless the tool is locked), and undo takes the figure away in one step.
@@ -42,7 +43,7 @@ import {
 /** TOOLBAR: the figures in their groups, in the order of the desktop layout's row: data, messages, clients and AI. */
 export const FIGURE_GROUPS: readonly (readonly FigureKind[])[] = [
   ['database', 'table'],
-  ['message', 'event', 'queue', 'topic'],
+  ['message', 'event', 'queue', 'topic', 'stream'],
   ['user', 'phone', 'browser'],
   ['model', 'network', 'llm', 'agent', 'loop'],
 ];
@@ -57,6 +58,7 @@ const SHORTCUTS: Record<FigureKind, { letter: string; shift?: true; digit?: stri
   table: { letter: 'T', shift: true },
   user: { letter: 'U' },
   topic: { letter: 'P', shift: true },
+  stream: { letter: 'K', shift: true },
   phone: { letter: 'M', shift: true },
   browser: { letter: 'B' },
   model: { letter: 'I', shift: true },
@@ -99,10 +101,10 @@ const ROW = { button: 40, divider: 13, menu: 40, side: 234, padding: 8 };
 
 /**
  * TOOLBAR: how many figures, in the order of FIGURE_GROUPS, the desktop layout's row holds in an editor `width` px
- * wide; the others share the menu at its end. All of them from about 1080 px.
+ * wide, after the rectangle; the others share the menu at its end. All of them from about 1120 px.
  */
 export function figuresInRow(width: number): number {
-  const room = width - 2 * ROW.side - ROW.padding;
+  const room = width - 2 * ROW.side - ROW.padding - ROW.button;
   const starts = new Set(FIGURE_GROUPS.slice(1).map((group) => group[0]));
   let used = 0;
   for (const [i, kind] of IN_ORDER.entries()) {
@@ -167,6 +169,13 @@ const ICONS: Record<FigureKind, ReactNode> = {
       <path d="M18 5h-12c-1.66 0 -3 3.13 -3 7s1.34 7 3 7h12" />
     </>
   ),
+  stream: (
+    <>
+      <ellipse cx="18" cy="12" rx="3" ry="7" />
+      <path d="M18 5h-12c-1.66 0 -3 3.13 -3 7s1.34 7 3 7h12" />
+      <path d="M5 9.7h10M5 14.3h10" />
+    </>
+  ),
   phone: (
     <>
       <rect x="7" y="3" width="10" height="18" rx="2" />
@@ -219,6 +228,23 @@ const ICONS: Record<FigureKind, ReactNode> = {
     </>
   ),
 };
+
+/** TOOLBAR: Excalidraw's rectangle, drawn as its own button draws it. */
+const RECTANGLE_ICON = (
+  <svg
+    aria-hidden="true"
+    focusable="false"
+    role="img"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.5}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <rect x="4" y="4" width="16" height="16" rx="2" />
+  </svg>
+);
 
 /** The class attribute of the names that apply. */
 const classes = (...names: (string | false | null)[]): string => names.filter(Boolean).join(' ');
@@ -286,6 +312,28 @@ const MORE_FIGURES_ICON = (
     <path d="M4 4h6v6h-6zM14 4h6v6h-6zM4 14h6v6h-6zM14 17h6M17 14v6" />
   </svg>
 );
+
+/** TOOLBAR: Excalidraw's rectangle tool, first in the desktop layout's row, with its key in the corner as Excalidraw's. */
+function RectangleButton(props: { group: string; checked: boolean; onSelect: () => void }) {
+  return (
+    <label className="ToolIcon Shape fillable" title="Rectangle — R or 2">
+      <input
+        className="ToolIcon_type_radio ToolIcon_size_medium"
+        type="radio"
+        name={props.group}
+        aria-label="Rectangle"
+        aria-keyshortcuts="R 2"
+        data-testid="toolbar-rectangle"
+        checked={props.checked}
+        onChange={props.onSelect}
+      />
+      <div className="ToolIcon__icon">
+        {RECTANGLE_ICON}
+        <span className="ToolIcon__keybinding">2</span>
+      </div>
+    </label>
+  );
+}
 
 /**
  * TOOLBAR: the figures a toolbar has no room for, in one menu drawn like Excalidraw's "More tools". Its button shows
@@ -448,10 +496,13 @@ export class FigureTools {
    * show its own. Called while Excalidraw draws its toolbar, so its state is the one being drawn.
    */
   readonly renderShape = (value: string): ReactNode | undefined => {
-    if (value !== 'diamond' && value !== 'ellipse') return undefined;
+    if (value !== 'diamond' && value !== 'ellipse' && value !== 'rectangle') return undefined;
     const state = this.getApi()?.getAppState();
     const active = figureOf(state?.activeTool);
     const [width, height] = state ? [state.width, state.height] : [Infinity, Infinity];
+    const phone = isPhoneLayout(width, height);
+    // The rectangle stays Excalidraw's in the phone layout; in the desktop layout it moves to the figures' row.
+    if (value === 'rectangle') return phone ? undefined : null;
     const button = (kind: FigureKind) => (
       <FigureButton
         key={kind}
@@ -465,12 +516,17 @@ export class FigureTools {
       kinds.length > 0 && (
         <MoreFigures key="more" kinds={kinds} active={active} onSelect={(kind) => this.select(kind)} />
       );
-    if (!isPhoneLayout(width, height)) {
+    if (!phone) {
       // The figures' row, under the toolbar, in the diamond's place; the ellipse's stays empty.
       if (value === 'ellipse') return null;
       const shown = IN_ORDER.slice(0, figuresInRow(width));
       return (
         <FigureRow key={value}>
+          <RectangleButton
+            group={this.group}
+            checked={state?.activeTool.type === 'rectangle'}
+            onSelect={() => this.getApi()?.setActiveTool({ type: 'rectangle' })}
+          />
           {FIGURE_GROUPS.map((group, g) => {
             const kinds = group.filter((kind) => shown.includes(kind));
             return (
