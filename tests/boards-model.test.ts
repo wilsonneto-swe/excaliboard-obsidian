@@ -145,6 +145,24 @@ describe('FIRST: the board a visit starts with', () => {
     expect((await broken.board('id-Broken'))?.text).toBe(UNREADABLE); // as it was
   });
 
+  it("MODES: starts in the toolbar mode last picked (simple without one, or with one it doesn't know), and keeps a new one", async () => {
+    const store = memoryStore();
+    await store.setSetting('toolbarMode', 'system-design');
+    const { model, state } = setup(store);
+    await model.start();
+    expect(state().toolbarMode).toBe('system-design');
+    model.setToolbarMode('system-design-simple');
+    expect(state().toolbarMode).toBe('system-design-simple');
+    expect(await store.setting('toolbarMode')).toBe('system-design-simple');
+    for (const saved of [undefined, 'ui-ux']) {
+      const other = memoryStore();
+      if (saved) await other.setSetting('toolbarMode', saved);
+      const fresh = setup(other);
+      await fresh.model.start();
+      expect(fresh.state().toolbarMode, String(saved)).toBe('system-design-simple');
+    }
+  });
+
   it('opens the panel docked as it was left', async () => {
     const store = memoryStore();
     await store.setSetting('docked', true);

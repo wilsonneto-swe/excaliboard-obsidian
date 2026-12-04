@@ -24,6 +24,7 @@
  *    drawing changes), and this tab has nothing unsaved.
  */
 import type { Scene, ViewState } from '../src/editor';
+import { DEFAULT_TOOLBAR_MODE, isToolbarMode, type ToolbarMode } from '../src/modes';
 import { EMPTY_SCENE, parseScene, sceneFingerprint, type SceneData } from '../src/scene';
 import { withMemory, type BoardStore } from './board-store';
 import { NEW_BOARD_NAME, byRecent, cleanName, copyName, newBoardId, uniqueName, type BoardInfo } from './boards';
@@ -48,6 +49,8 @@ export interface BoardsState {
   /** The boards panel: open, and docked beside the canvas. */
   panelOpen: boolean;
   docked: boolean;
+  /** MODES (src/modes.ts): what the toolbar shows, as the user last picked it, kept with the other settings. */
+  toolbarMode: ToolbarMode;
 }
 
 /** A board to show: its drawing and where it was last looked at (null: fitted into the window). */
@@ -126,6 +129,7 @@ export class BoardsModel {
       renaming: null,
       panelOpen: false,
       docked: false,
+      toolbarMode: DEFAULT_TOOLBAR_MODE,
     };
   }
 
@@ -213,12 +217,17 @@ export class BoardsModel {
 
   /** FIRST: the board a visit starts with. */
   async start(): Promise<OpenBoard> {
-    const [boards, last, docked] = await Promise.all([
+    const [boards, last, docked, mode] = await Promise.all([
       this.store.boards(),
       this.store.setting('current'),
       this.store.setting('docked'),
+      this.store.setting('toolbarMode'),
     ]);
-    this.update({ boards: [...boards].sort(byRecent), docked: docked === true });
+    this.update({
+      boards: [...boards].sort(byRecent),
+      docked: docked === true,
+      toolbarMode: isToolbarMode(mode) ? mode : DEFAULT_TOOLBAR_MODE,
+    });
     if (!boards.length) {
       const info = this.newInfo(WELCOME_NAME);
       await this.add(info, JSON.stringify(this.welcome, null, 2));
@@ -490,5 +499,12 @@ export class BoardsModel {
   setDocked(docked: boolean): void {
     this.update({ docked });
     void this.store.setSetting('docked', docked);
+  }
+
+  /** MODES: the mode the user picked in the toolbar's menu, for this board and the next. */
+  setToolbarMode(mode: ToolbarMode): void {
+    if (mode === this.state.toolbarMode) return;
+    this.update({ toolbarMode: mode });
+    void this.store.setSetting('toolbarMode', mode);
   }
 }

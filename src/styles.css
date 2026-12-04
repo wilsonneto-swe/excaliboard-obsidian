@@ -67,6 +67,12 @@
 .excaliboard-view .excaliboard-more-figures__menu .dropdown-menu-item__shortcut {
   white-space: nowrap;
 }
+/* MODES: the line between the figures and the modes in the menu, as Excalidraw draws its menus' separators. */
+.excaliboard-view .excaliboard-more-figures__separator {
+  height: 1px;
+  margin: 0.5rem 0;
+  background-color: var(--default-border-color);
+}
 
 /* FIGURES (figure-tools.tsx TOOLBAR): in the desktop layout, the figures' row is an island under the toolbar, where
    Excalidraw shows its hint, centred on it; the hint goes under the row (8 px, the row's 2.75rem, 8 px). The row's

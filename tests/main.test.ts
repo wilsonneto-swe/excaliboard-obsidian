@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ExcaliboardPlugin, { copyName, hashPath, newDrawingName } from '../src/main';
 import { EMPTY_SCENE } from '../src/scene';
 import { ExcalidrawFileView } from '../src/view';
+import type { SettingsTab } from '../src/settings';
 import {
   App,
   Menu,
@@ -252,7 +253,11 @@ describe('VIEW-STATE', () => {
     const tasks: (() => Promise<void>)[] = [];
     app.workspace.trigger('quit', { add: (task: () => Promise<void>) => tasks.push(task) });
     await tasks[0]!();
-    expect(plugin.stored).toEqual({ folder: '', viewStates: { version: 1, drawings: {} } });
+    expect(plugin.stored).toEqual({
+      folder: '',
+      toolbarMode: 'system-design-simple',
+      viewStates: { version: 1, drawings: {} },
+    });
   });
 
   it('quitting with nothing waiting writes nothing', async () => {
@@ -282,6 +287,58 @@ describe('VIEW-STATE', () => {
     );
     expect(plugin.settings.folder).toBe('');
     expect(plugin.viewStates.size).toBe(0);
+  });
+});
+
+describe('MODES', () => {
+  /** An open drawing's view, which records the modes the plugin shows it in. */
+  const drawing = () => {
+    const shown: string[] = [];
+    const leaf = app.workspace.getLeaf('tab');
+    leaf.view = Object.assign(Object.create(ExcalidrawFileView.prototype) as ExcalidrawFileView, {
+      setToolbarMode: (mode: string) => shown.push(mode),
+      hasUnsavedEdit: () => false,
+    });
+    return shown;
+  };
+
+  it('keeps the toolbar mode in data.json, simple at first, and shows the one picked in every open drawing', async () => {
+    const plugin = await make();
+    expect(plugin.settings.toolbarMode).toBe('system-design-simple');
+    const [one, two] = [drawing(), drawing()];
+    await plugin.setToolbarMode('system-design');
+    expect([one, two]).toEqual([['system-design'], ['system-design']]);
+    expect(plugin.stored).toMatchObject({ folder: '', toolbarMode: 'system-design' });
+    await plugin.setToolbarMode('system-design'); // the mode in use: nothing to do
+    expect(one).toEqual(['system-design']);
+  });
+
+  it("reads the mode from data.json, leaves one it doesn't know, and shows a synced one in the open drawings", async () => {
+    expect((await make((p) => (p.stored = { toolbarMode: 'system-design' }))).settings.toolbarMode).toBe('system-design');
+    expect((await make((p) => (p.stored = { toolbarMode: 'ui-ux' }))).settings.toolbarMode).toBe('system-design-simple');
+    const plugin = await make();
+    const shown = drawing();
+    plugin.stored = { toolbarMode: 'system-design' };
+    await plugin.onExternalSettingsChange();
+    expect(shown).toEqual(['system-design']);
+  });
+
+  it('offers the modes in the settings, as a dropdown that switches them', async () => {
+    const plugin = await make();
+    const tab = plugin.settingTabs[0] as SettingsTab;
+    const mode = tab.getSettingDefinitions().find((item) => 'control' in item && item.control.key === 'toolbarMode');
+    expect(mode).toMatchObject({
+      name: 'Toolbar',
+      control: {
+        type: 'dropdown',
+        options: { 'system-design-simple': 'System design (simple)', 'system-design': 'System design (full)' },
+      },
+    });
+    expect(tab.getControlValue('toolbarMode')).toBe('system-design-simple');
+    await tab.setControlValue('toolbarMode', 'system-design');
+    expect(plugin.settings.toolbarMode).toBe('system-design');
+    await tab.setControlValue('toolbarMode', 'not a mode');
+    expect(plugin.settings.toolbarMode).toBe('system-design');
   });
 });
 

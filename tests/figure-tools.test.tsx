@@ -9,11 +9,15 @@ import {
   FIGURE_GROUPS,
   FigureTools,
   figureForKey,
+  figuresInBar,
   figuresInRow,
   isPhoneLayout,
   keysOf,
+  kindsOf,
   phoneButtons,
+  roomOf,
 } from '../src/figure-tools';
+import { DEFAULT_TOOLBAR_MODE, TOOLBAR_MODES, isToolbarMode, type ToolbarMode } from '../src/modes';
 import { FIGURE_KINDS } from '../src/figures';
 
 // jsdom has no canvas to measure text with: here a character is half as wide as its font is tall.
@@ -27,8 +31,12 @@ type State = Record<string, unknown> & {
   editingGroupId: string | null;
 };
 
-/** Excalidraw as figure-tools.tsx sees it: its state, its scene and the calls that change them. */
-function setup(overrides: Record<string, unknown> = {}) {
+/**
+ * Excalidraw as figure-tools.tsx sees it: its state, its scene and the calls that change them; `mode` is the
+ * toolbar's (System design, simple, by default).
+ */
+function setup(overrides: Record<string, unknown> & { mode?: ToolbarMode } = {}) {
+  const { mode, ...appState } = overrides;
   let elements: ExcalidrawElement[] = [];
   const state: State = {
     activeTool: { type: 'selection', customType: null, locked: false, lastActiveTool: null },
@@ -60,7 +68,7 @@ function setup(overrides: Record<string, unknown> = {}) {
     currentItemFontFamily: 5,
     currentItemFontSize: 20,
     currentItemRoundness: 'round',
-    ...overrides,
+    ...appState,
   };
   const updates: { elements?: ExcalidrawElement[]; appState?: Record<string, unknown>; captureUpdate?: string }[] = [];
   const api = {
@@ -83,6 +91,7 @@ function setup(overrides: Record<string, unknown> = {}) {
   const keys: string[] = [];
   editor.addEventListener('keydown', (event) => keys.push(event.key));
   const tools = new FigureTools(container, () => api as never);
+  if (mode) tools.mode = mode;
   /** A click (or a drag to `to`, in screen pixels) with the figure tool that is active, Cmd/Ctrl held if `free`. */
   const place = (x: number, y: number, to?: { x: number; y: number; shiftKey?: boolean }, free = false) => {
     const tool = state.activeTool;
@@ -110,10 +119,11 @@ describe('TOOLBAR', () => {
   const ids = (node: unknown) => [...markup(node).matchAll(/data-testid="toolbar-([^"]+)"/g)].map(([, id]) => id);
 
   it("puts all the figures in a row of their own under the toolbar, in four groups, in the diamond's place", () => {
-    const { tools } = setup({ width: 1400 });
+    const { tools } = setup({ width: 1400, mode: 'system-design' });
     const row = markup(tools.renderShape('diamond'));
     expect(row).toContain('class="Island excaliboard-figures-row"');
-    expect(ids(tools.renderShape('diamond'))).toEqual(['rectangle', ...FIGURE_GROUPS.flat()]); // the rectangle first
+    // The rectangle first, and the menu last: it holds the modes, and the figures the row has no room for.
+    expect(ids(tools.renderShape('diamond'))).toEqual(['rectangle', ...FIGURE_GROUPS.flat(), 'more-figures']);
     expect(FIGURE_GROUPS.map((group) => group.length)).toEqual([2, 5, 3, 5]);
     expect(row.match(/App-toolbar__divider/g)).toHaveLength(3); // between the groups
     expect(row).toContain('title="Database — D or 3"');
@@ -130,17 +140,19 @@ describe('TOOLBAR', () => {
   });
 
   it("folds the figures the row has no room for into its last button's menu, drawn like Excalidraw's \"More tools\"", () => {
-    const shown = (width: number) => ids(setup({ width }).tools.renderShape('diamond'));
+    const shown = (width: number) => ids(setup({ width, mode: 'system-design' }).tools.renderShape('diamond'));
     expect(shown(1000)).toEqual(['rectangle', ...FIGURE_GROUPS.flat().slice(0, 10), 'more-figures']);
     expect(shown(800)).toEqual(['rectangle', 'database', 'table', 'message', 'event', 'queue', 'more-figures']);
     expect(figuresInRow(2000)).toBe(FIGURE_GROUPS.flat().length);
-    expect(markup(setup({ width: 800 }).tools.renderShape('diamond'))).toContain('App-toolbar__extra-tools-trigger');
+    expect(markup(setup({ width: 800, mode: 'system-design' }).tools.renderShape('diamond'))).toContain(
+      'App-toolbar__extra-tools-trigger',
+    );
     // The row stays clear of the panel Excalidraw opens on the left of a selection.
     expect([1400, 1155, 1154, 1000, 800, 730].map(figuresInRow)).toEqual([15, 15, 13, 10, 5, 4]);
   });
 
   it("shows on the menu's button the figure in use when it is one of its figures, or else that it holds more", () => {
-    const { tools, state } = setup({ width: 800 });
+    const { tools, state } = setup({ width: 800, mode: 'system-design' });
     const button = () => /<button[^>]*more-figures[^>]*>([\s\S]*?)<\/button>/.exec(markup(tools.renderShape('diamond')))?.[1];
     const more = button();
     state.activeTool = { type: 'custom', customType: 'loop', locked: false, lastActiveTool: null };
@@ -163,6 +175,66 @@ describe('TOOLBAR', () => {
       true,
       false,
       true,
+      false,
+    ]);
+  });
+
+  it('MODES: starts in System design (simple): its figures in the toolbar after the rectangle, then the menu', () => {
+    expect(DEFAULT_TOOLBAR_MODE).toBe('system-design-simple');
+    const { tools } = setup({ width: 1400 });
+    expect(tools.mode).toBe('system-design-simple');
+    expect(tools.renderShape('rectangle')).toBeUndefined(); // Excalidraw's own, in its place
+    expect(ids(tools.renderShape('diamond'))).toEqual([
+      'database',
+      'message',
+      'event',
+      'queue',
+      'topic',
+      'user',
+      'phone',
+      'browser',
+      'llm',
+      'agent',
+      'more-figures',
+    ]);
+    expect(tools.renderShape('ellipse')).toBeNull();
+    expect(markup(tools.renderShape('diamond'))).not.toContain('excaliboard-figures-row');
+    // The figures too specific for it: in the full mode only.
+    const left = FIGURE_GROUPS.flat().filter((kind) => !kindsOf('system-design-simple').includes(kind));
+    expect(left).toEqual(['table', 'stream', 'model', 'network', 'loop']);
+  });
+
+  it('MODES: folds what the bar has no room for into the menu; an open sidebar takes room', () => {
+    const inBar = (width: number, extra: Record<string, unknown> = {}) =>
+      ids(setup({ width, ...extra }).tools.renderShape('diamond')).filter((id) => id !== 'more-figures').length;
+    expect([1400, 1240, 1239, 1000, 840, 839].map((width) => figuresInBar(width, 10))).toEqual([10, 10, 9, 4, 0, 0]);
+    expect(inBar(1000)).toBe(4);
+    expect(inBar(1400, { openSidebar: { name: 'boards' } })).toBe(6);
+    expect(roomOf({ width: 1400, openSidebar: { name: 'library' } })).toBe(1098);
+    expect(roomOf({ width: 1400, openSidebar: null })).toBe(1400);
+    // In the full mode's row too.
+    const row = (extra: Record<string, unknown>) =>
+      ids(setup({ width: 1400, mode: 'system-design', ...extra }).tools.renderShape('diamond')).length;
+    expect(row({ openSidebar: { name: 'boards' } })).toBeLessThan(row({}));
+  });
+
+  it("MODES: lists the modes in the menu, the one in use checked, and switches the toolbar to the one picked", () => {
+    const { tools } = setup({ width: 1400 });
+    const menu = markup(tools.renderShape('diamond'));
+    expect(menu).toContain('title="Mode: System design (simple)"');
+    const changed: ToolbarMode[] = [];
+    tools.onModeChange = (mode) => changed.push(mode);
+    tools.changeMode('system-design');
+    expect(changed).toEqual(['system-design']);
+    expect(tools.mode).toBe('system-design');
+    expect(markup(tools.renderShape('diamond'))).toContain('excaliboard-figures-row');
+    expect(tools.renderShape('rectangle')).toBeNull(); // in the row now
+    tools.changeMode('system-design');
+    expect(changed).toEqual(['system-design']); // the mode in use: nothing to do
+    expect(Object.keys(TOOLBAR_MODES)).toEqual(['system-design-simple', 'system-design']);
+    expect([isToolbarMode('system-design'), isToolbarMode('ui-ux'), isToolbarMode(undefined)]).toEqual([
+      true,
+      false,
       false,
     ]);
   });

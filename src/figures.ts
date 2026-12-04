@@ -9,14 +9,15 @@
  *  - BODY: every figure has a rectangle that arrows bind to: its outline where the figure is a box (the envelope, the
  *    queue, the table, the phone, the browser window, the model's square, the chip, the robot's head) and otherwise
  *    an invisible one (no stroke, no fill, opacity 0), which a new colour, fill or stroke for the whole figure leaves
- *    invisible. Lines can't take arrows or a label in Excalidraw, so a user drawn with lines alone would let arrows
+ *    invisible. An event's body is invisible too, under its envelope, which has a notch for the badge (DETAILS). Lines can't take arrows or a label in Excalidraw, so a user drawn with lines alone would let arrows
  *    go. A database's body is the part under its lid, which is an ellipse: arrows from above bind to the lid, and the
  *    name is centred under it. A topic is a database on its side: its body is the part left of its end. A stream is
  *    a topic with lanes along it, its partitions.
  *  - DETAILS: what is drawn inside or on a body (a phone's screen, a browser's address bar, dots, eyes, stars, the
  *    event's badge) is lines, closed where they are shapes, which arrows don't bind to: an arrow pointed at a phone
- *    stops at the phone, not at its screen. A dot is filled with the stroke's colour; the event's badge and a
- *    network's nodes with the canvas's, so that they hide what they sit on.
+ *    stops at the phone, not at its screen. A dot is filled with the stroke's colour. Nothing is drawn over a stroke to
+ *    hide it: an event's envelope goes round its badge, and a network's edges stop at its nodes, so a figure looks
+ *    the same at any opacity, on any canvas colour.
  *  - NAME: a database's, a topic's or an LLM's name is the label of its body, a table's the label of its header (its
  *    columns are the label of the box below). The other figures have their name under them, a centred text that grows
  *    downwards. A new figure is named after its kind ("Database"), which figure-tools.tsx selects for typing over.
@@ -72,8 +73,6 @@ export interface FigureStyle {
   fontFamily: FontFamilyValues;
   fontSize: number;
   roundness: StrokeRoundness;
-  /** DETAILS: the canvas's colour, which fills what hides what it sits on. */
-  canvasColor: string;
 }
 
 /** A box on the canvas, in scene coordinates. */
@@ -431,18 +430,26 @@ const DRAW: Record<FigureKind, (b: Builder, width: number, height: number) => vo
       ]);
     b.nameBelow(FIGURES.queue.title);
   },
-  // A message that announces something happened: an envelope with a bolt on its corner, in a disc filled with the
-  // canvas's colour, which hides the corner under it (DETAILS).
+  // A message that announces something happened: an envelope with a bolt on its corner, in a disc. The envelope is a
+  // closed outline with a notch round the disc (DETAILS), over an invisible body that takes arrows.
   event(b, w, h) {
     const d = Math.min(w, h) * 0.46;
     const [ew, eh] = [w - d / 2, h - d / 2];
-    b.rectangle('body', { x: 0, y: 0, width: ew, height: eh }, { visible: true });
+    const notch = d / 2 + Math.min(4, d * 0.12);
+    b.rectangle('body', { x: 0, y: 0, width: ew, height: eh }, { visible: false });
+    b.line('envelope', [
+      [0, 0],
+      [ew, 0],
+      ...arc(ew, eh, notch, notch, -Math.PI / 2, -Math.PI),
+      [0, eh],
+      [0, 0],
+    ]);
     b.line('flap', [
       [0, 0],
       [ew / 2, eh * 0.5],
       [ew, 0],
     ]);
-    b.line('badge', circle(ew, eh, d / 2), true, b.style.canvasColor);
+    b.line('badge', circle(ew, eh, d / 2), true);
     const [bw, bh] = [d * 0.42, d * 0.62];
     b.line(
       'bolt',
@@ -537,20 +544,26 @@ const DRAW: Record<FigureKind, (b: Builder, width: number, height: number) => vo
     b.line('sparkle', star(w * 0.74, h * 0.25, s * 0.12), false);
     b.nameBelow(FIGURES.model.title);
   },
-  // A neural network: three layers of nodes, each joined to the next, the nodes filled with the canvas's colour over
-  // the lines that join them (DETAILS).
+  // A neural network: three layers of nodes, each joined to the next by edges that stop at the nodes (DETAILS).
   network(b, w, h) {
     b.rectangle('body', { x: 0, y: 0, width: w, height: h }, { visible: false });
     const r = Math.min(w, h) * 0.075;
     const layer = (x: number, count: number): Point[] =>
       Array.from({ length: count }, (_, i) => [x, r + ((h - 2 * r) * (i + 0.5)) / count]);
     const layers = [layer(r, 3), layer(w / 2, 4), layer(w - r, 2)];
+    /** The edge from node `a` to node `z`, from one's rim to the other's. */
+    const edge = ([ax, ay]: Point, [zx, zy]: Point): Point[] => {
+      const length = Math.hypot(zx - ax, zy - ay);
+      const [ux, uy] = [((zx - ax) / length) * r, ((zy - ay) / length) * r];
+      return [
+        [ax + ux, ay + uy],
+        [zx - ux, zy - uy],
+      ];
+    };
     layers.slice(0, -1).forEach((from, l) =>
-      from.forEach((a, i) => layers[l + 1]?.forEach((z, j) => b.line(`edge-${l}-${i}-${j}`, [a, z]))),
+      from.forEach((a, i) => layers[l + 1]?.forEach((z, j) => b.line(`edge-${l}-${i}-${j}`, edge(a, z)))),
     );
-    layers.forEach((nodes, l) =>
-      nodes.forEach(([x, y], i) => b.line(`node-${l}-${i}`, circle(x, y, r), true, b.style.canvasColor)),
-    );
+    layers.forEach((nodes, l) => nodes.forEach(([x, y], i) => b.line(`node-${l}-${i}`, circle(x, y, r), true)));
     b.nameBelow(FIGURES.network.title);
   },
   // A chip with its name on it (an LLM), and three pins on each side.

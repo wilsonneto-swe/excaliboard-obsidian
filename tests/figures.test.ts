@@ -31,7 +31,6 @@ const STYLE: FigureStyle = {
   fontFamily: 6,
   fontSize: 28,
   roundness: 'round',
-  canvasColor: '#fff9db',
 };
 const BOX = { x: 100, y: 40, width: 240, height: 160 };
 const build = (kind: FigureKind, box = BOX, style = STYLE) => buildFigure(kind, box, style, new FigureSeeds());
@@ -61,8 +60,8 @@ describe('PLAIN: a figure', () => {
     expect(types('message')).toEqual(['rectangle', 'line', 'text']);
     // A queue's cells are about 32 px wide: 8 across 240 px, between 7 lines.
     expect(types('queue')).toEqual(['rectangle', ...Array<string>(7).fill('line'), 'text']);
-    // An envelope, its flap, the badge and its bolt.
-    expect(types('event')).toEqual(['rectangle', 'line', 'line', 'line', 'text']);
+    // An invisible body, the envelope's outline, its flap, the badge and its bolt.
+    expect(types('event')).toEqual(['rectangle', 'line', 'line', 'line', 'line', 'text']);
     expect(types('table')).toEqual(['rectangle', 'text', 'rectangle', 'text']);
     expect(types('user')).toEqual(['rectangle', 'ellipse', 'line', 'line', 'line', 'text']);
     expect(types('topic')).toEqual(['line', 'ellipse', 'rectangle', 'text']);
@@ -92,7 +91,7 @@ describe('PLAIN: a figure', () => {
     const lines = (kind: FigureKind) => ofType(build(kind).elements, 'line');
     expect(closed(lines('database')[0])).toBe(true);
     expect(closed(lines('topic')[0])).toBe(true);
-    expect(lines('event').map(closed)).toEqual([false, true, true]); // the flap is open; the badge, the bolt closed
+    expect(lines('event').map(closed)).toEqual([true, false, true, true]); // the flap is open
     expect(lines('phone').map(closed)).toEqual([true, false, false]);
     expect(lines('browser').map(closed)).toEqual([false, true, true, true, true]);
     expect(lines('model').map(closed)).toEqual([true, true]);
@@ -108,16 +107,6 @@ describe('BODY', () => {
       const [body] = ofType(build(kind).elements, 'rectangle');
       expect(body, kind).toMatchObject({ ...BOX, strokeColor: '#1971c2', backgroundColor: '#a5d8ff', opacity: 80 });
     }
-    // The event's envelope ends at the centre of its badge, a disc 46% of its smaller side across.
-    const [envelope] = ofType(build('event').elements, 'rectangle');
-    expect(envelope).toMatchObject({
-      x: 100,
-      y: 40,
-      width: expect.closeTo(203.2, 6) as number,
-      height: expect.closeTo(123.2, 6) as number,
-      strokeColor: '#1971c2',
-      opacity: 80,
-    });
     // A chip inside its pins (an eighth of the box on each side), a robot's head under its antenna, between its ears.
     expect(ofType(build('llm').elements, 'rectangle')[0]).toMatchObject({ x: 130, y: 60, width: 180, height: 120 });
     expect(ofType(build('agent').elements, 'rectangle')[0]).toMatchObject({
@@ -129,6 +118,18 @@ describe('BODY', () => {
     const [columns, header] = ofType(build('table').elements, 'rectangle');
     expect(header).toMatchObject({ x: 100, y: 40, width: 240, height: 51, strokeColor: '#1971c2', opacity: 80 });
     expect(columns).toMatchObject({ x: 100, y: 91, width: 240, height: 109, strokeColor: '#1971c2', opacity: 80 });
+  });
+
+  it("is an event's envelope, invisible under its outline, which ends at the centre of its badge", () => {
+    // The badge is a disc 46% of the box's smaller side across, centred on the envelope's corner.
+    const [body] = ofType(build('event').elements, 'rectangle');
+    expect(body).toMatchObject({
+      x: 100,
+      y: 40,
+      width: expect.closeTo(203.2, 6) as number,
+      height: expect.closeTo(123.2, 6) as number,
+      opacity: 0,
+    });
   });
 
   it('is invisible around a user, a network and a loop, whatever colour, fill or stroke the figure is given later', () => {
@@ -177,15 +178,39 @@ describe('BODY', () => {
     }
   });
 
-  it("DETAILS: fills a dot with the stroke's colour, and what hides what it sits on with the canvas's", () => {
+  it("DETAILS: fills a dot with the stroke's colour, and draws nothing over a stroke to hide it", () => {
     const fills = (kind: FigureKind) =>
       ofType(build(kind).elements, 'line').flatMap((el) =>
         el.fillStyle === 'solid' && el.backgroundColor !== '#a5d8ff' ? [el.backgroundColor] : [],
       );
-    expect(fills('event')).toEqual(['#fff9db']); // the badge
     expect(fills('browser')).toEqual(Array<string>(3).fill('#1971c2'));
     expect(fills('agent')).toEqual(Array<string>(3).fill('#1971c2')); // the antenna's tip and the eyes
-    expect(fills('network')).toEqual(Array<string>(9).fill('#fff9db'));
+    expect(fills('event')).toEqual([]);
+    expect(fills('network')).toEqual([]);
+  });
+
+  it("DETAILS: goes round what it doesn't cover: the envelope round its badge, a network's edges to its nodes", () => {
+    const absolute = (el: ExcalidrawElement) =>
+      (get(el, 'points') as [number, number][]).map(([x, y]): [number, number] => [el.x + x, el.y + y]);
+    // The envelope keeps out of the badge's disc, centred on the envelope's corner.
+    const [envelope, , badge] = ofType(build('event').elements, 'line') as [
+      ExcalidrawElement,
+      ExcalidrawElement,
+      ExcalidrawElement,
+    ];
+    const [cx, cy, r] = [100 + 203.2, 40 + 123.2, badge.width / 2];
+    for (const [x, y] of absolute(envelope)) expect(Math.hypot(x - cx, y - cy)).toBeGreaterThanOrEqual(r);
+    // Each edge of a network starts and ends on a node's rim.
+    const lines = ofType(build('network').elements, 'line');
+    const nodes = lines.slice(20).map((node) => {
+      const points = absolute(node);
+      const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
+      const [left, right] = [Math.min(...xs), Math.max(...xs)];
+      return { x: (left + right) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, r: (right - left) / 2 };
+    });
+    for (const edge of lines.slice(0, 20))
+      for (const [x, y] of absolute(edge))
+        expect(Math.min(...nodes.map((node) => Math.abs(Math.hypot(x - node.x, y - node.y) - node.r)))).toBeLessThan(0.6);
   });
 
   it('rounds the corners of a queue as the editor rounds them, and never an envelope or a table, whose lines meet them', () => {
@@ -299,8 +324,7 @@ describe('FIT', () => {
 
 describe('STYLE', () => {
   it("draws every visible stroke in the editor's current style, and fills in it what isn't a filled detail", () => {
-    const ownFill = (el: ExcalidrawElement) =>
-      el.fillStyle === 'solid' && (el.backgroundColor === '#fff9db' || el.backgroundColor === '#1971c2');
+    const ownFill = (el: ExcalidrawElement) => el.fillStyle === 'solid' && el.backgroundColor === '#1971c2';
     for (const kind of FIGURE_KINDS)
       for (const el of build(kind).elements.filter((el) => el.type !== 'text' && el.opacity !== 0)) {
         expect(el, `${kind} ${el.type}`).toMatchObject({

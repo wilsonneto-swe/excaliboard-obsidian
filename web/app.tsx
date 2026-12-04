@@ -140,6 +140,8 @@ class WebApp {
       viewMode: false,
       viewState: board.view,
       fileActions: true,
+      toolbarMode: this.model.snapshot().toolbarMode,
+      onToolbarModeChange: (mode) => this.model.setToolbarMode(mode),
       ...(panel || naming ? { openSidebar: BOARDS_SIDEBAR } : {}),
       children: <BoardsUI model={this.model} actions={this.actions} />,
       onChange: (scene) => {
