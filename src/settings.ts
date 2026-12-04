@@ -15,8 +15,8 @@ const DESC = 'Leave empty to put new drawings where Obsidian puts new notes (Set
 const PLACEHOLDER = 'Example: Drawings';
 const MODE_NAME = 'Toolbar';
 const MODE_DESC =
-  'Simple shows the essentials in the toolbar (a database, a message, a queue, a user and an agent); full shows every ' +
-  "figure, in a row of its own under it. The menu after the toolbar's figures switches it too.";
+  'Simple shows the common system-design figures in the toolbar; full shows every figure, in a row of its own under ' +
+  "it. The menu after the toolbar's figures switches it too.";
 
 export class SettingsTab extends PluginSettingTab {
   constructor(private readonly plugin: ExcaliboardPlugin) {
