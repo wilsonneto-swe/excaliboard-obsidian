@@ -126,7 +126,7 @@ describe('TOOLBAR', () => {
 
   const ids = (node: unknown) => [...markup(node).matchAll(/data-testid="toolbar-([^"]+)"/g)].map(([, id]) => id);
 
-  it("puts System design's main figures after the rectangle, in the diamond's place, drawn as Excalidraw draws its own", () => {
+  it("puts System design's main figures after the rectangle, in the diamond's place, drawn as Excalidraw's", () => {
     expect(DEFAULT_TOOLBAR_MODE).toBe('system-design');
     const { tools } = setup({ width: 1400 });
     expect(tools.mode).toBe('system-design');
@@ -193,7 +193,8 @@ describe('TOOLBAR', () => {
 
   it("shows on the menu's button the figure in use when it has no button, picked there or by its key", () => {
     const { tools, state } = setup({ width: 1400 });
-    const trigger = () => /<button[^>]*more-figures[^>]*>([\s\S]*?)<\/button>/.exec(markup(tools.renderShape('diamond')));
+    const BUTTON = /<button[^>]*more-figures[^>]*>([\s\S]*?)<\/button>/;
+    const trigger = () => BUTTON.exec(markup(tools.renderShape('diamond')));
     const more = trigger()?.[1];
     expect(trigger()?.[0]).not.toContain('--selected');
     expect(tools.onKeyDown(new KeyboardEvent('keydown', { key: 'T', shiftKey: true }))).toBe(true);
@@ -205,7 +206,7 @@ describe('TOOLBAR', () => {
     expect(trigger()?.[0]).not.toContain('--selected');
   });
 
-  it("puts the mode's first figures in the diamond's and the ellipse's places in the phone layout, then the menu", () => {
+  it("puts the mode's first figures in the diamond's and the ellipse's places in the phone layout, then a menu", () => {
     const phone = setup({ width: 600 }).tools;
     expect(phone.renderShape('rectangle')).toBeUndefined(); // Excalidraw's own, in its toolbar
     expect(ids(phone.renderShape('diamond'))).toEqual(['database']);
@@ -227,6 +228,34 @@ describe('TOOLBAR', () => {
       true,
       false,
     ]);
+  });
+
+  it("keeps the menu's list in the editor, above the bars at its foot, scrolling, in a short editor (a split pane)", () => {
+    const { tools, editor } = setup({ width: 800, height: 350 }); // the phone layout: 13 figures in the menu
+    const host = editor.appendChild(document.createElement('div')); // in Excalidraw's container, as the toolbar is
+    const bar = (name: string) => editor.appendChild(Object.assign(document.createElement('div'), { className: name }));
+    // The editor is 350 px high, and the list starts 60 px down, between 300 and 500 px across.
+    const rects = new Map<Element, Partial<DOMRect>>([[editor, { top: 0, bottom: 350, left: 0, right: 800 }]]);
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect');
+    rect.mockImplementation(function (this: HTMLElement) {
+      const list = { top: 60, bottom: 500, left: 300, right: 500, height: 440 };
+      return (this.classList.contains('dropdown-menu-container') ? list : (rects.get(this) ?? {})) as DOMRect;
+    });
+    const root = createRoot(host);
+    const open = () => {
+      act(() => root.render(<>{tools.renderShape('ellipse')}</>));
+      act(() => host.querySelector<HTMLElement>('[data-testid="toolbar-more-figures"]')?.click());
+      const height = host.querySelector<HTMLElement>('.dropdown-menu-container')?.style.maxHeight;
+      act(() => host.querySelector<HTMLElement>('[data-testid="toolbar-more-figures"]')?.click()); // closed again
+      return height;
+    };
+    expect(open()).toBe('282px'); // 350 - 60 - 8
+    // The phone layout's toolbar at the editor's foot, which Excalidraw draws over the menu; the zoom, off to the side.
+    rects.set(bar('App-toolbar-content'), { top: 288, bottom: 336, left: 0, right: 800, height: 48 });
+    rects.set(bar('layer-ui__wrapper__footer-left'), { top: 200, bottom: 240, left: 0, right: 200, height: 40 });
+    expect(open()).toBe('220px'); // 288 - 60 - 8
+    act(() => root.unmount());
+    rect.mockRestore();
   });
 
   it('picks a figure in the menu, which closes, and gives the keys back to the editor', () => {

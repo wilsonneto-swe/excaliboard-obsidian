@@ -26,7 +26,16 @@
  */
 import { CaptureUpdateAction, FONT_FAMILY, viewportCoordsToSceneCoords } from '@excalidraw/excalidraw';
 import type { AppState, ExcalidrawImperativeAPI, PointerDownState } from '@excalidraw/excalidraw/types';
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { TOOLBAR_MODES, TOOLBAR_MODE_IDS, DEFAULT_TOOLBAR_MODE, type ToolbarMode } from './modes';
 import {
@@ -315,10 +324,32 @@ const MORE_FIGURES_ICON = (
   </svg>
 );
 
-/** A menu's open state: a click elsewhere or Escape closes it, as Excalidraw's own menus. */
+/** TOOLBAR: the room a menu's list keeps from the editor's bottom edge, and the least height it keeps, in px. */
+const MENU_ROOM = { margin: 8, least: 96 };
+
+/** TOOLBAR: the bars at the foot of the editor, which Excalidraw draws over the toolbar's menus. */
+const FOOT_BARS = '.App-toolbar-content, .layer-ui__wrapper__footer-left, .layer-ui__wrapper__footer-right';
+
+/**
+ * A menu's open state: a click elsewhere or Escape closes it, as Excalidraw's own menus. Its list scrolls within the
+ * editor, above the bars at its foot that it would go under (the phone layout's toolbar there, the zoom): Excalidraw
+ * caps a menu by the window's height, and in a short editor (a split pane) the last items would be out of reach.
+ */
 function useMenu(): [boolean, (open: boolean) => void, RefObject<HTMLDivElement>] {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const list = ref.current?.querySelector<HTMLElement>('.dropdown-menu-container');
+    const editor = ref.current?.closest<HTMLElement>('.excalidraw');
+    if (!open || !list || !editor) return;
+    const box = list.getBoundingClientRect();
+    let bottom = editor.getBoundingClientRect().bottom;
+    for (const bar of editor.querySelectorAll(FOOT_BARS)) {
+      const { top, left, right, height } = bar.getBoundingClientRect();
+      if (height && top > box.top && left < box.right && right > box.left) bottom = Math.min(bottom, top);
+    }
+    list.style.maxHeight = `${Math.max(MENU_ROOM.least, bottom - box.top - MENU_ROOM.margin)}px`;
+  }, [open]);
   useEffect(() => {
     const doc = ref.current?.ownerDocument;
     if (!open || !doc) return;

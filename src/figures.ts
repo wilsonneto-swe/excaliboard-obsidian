@@ -667,7 +667,9 @@ export function buildFigure(kind: FigureKind, box: Box, style: FigureStyle, seed
 
 /**
  * FIT: how much of each pixel added to the box's width its labelled boxes (the body, a table's columns) get, by the
- * figure's layout: all of it but for an LLM, whose chip is three quarters of its width.
+ * figure's layout: all of it but for an LLM, whose chip is three quarters of its width, and a narrow topic, whose body
+ * gets half of each pixel while its ends grow (up to half its height), then all of it. The share where the box is now:
+ * the least it gets as the box widens, so that the box widens enough at once, never too little.
  */
 function widthShare(kind: FigureKind, box: Box, style: FigureStyle, headerExtra: number): number {
   const seeds = new FigureSeeds();
@@ -676,7 +678,7 @@ function widthShare(kind: FigureKind, box: Box, style: FigureStyle, headerExtra:
     DRAW[kind](plan, width, box.height);
     return Math.max(plan.size('body', 'width'), plan.size('columns', 'width'));
   };
-  return Math.max(0.05, (widthAt(box.width + 100) - widthAt(box.width)) / 100);
+  return Math.max(0.05, widthAt(box.width + 1) - widthAt(box.width));
 }
 
 /**

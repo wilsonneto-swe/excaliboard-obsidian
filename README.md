@@ -31,8 +31,8 @@ that Excalidraw doesn't: what it remembers for you, such as where you left each 
 - **The common ones in the toolbar, every other a click away.** The toolbar has the common figures after the
   rectangle: a database, a message, an event, a queue, a topic, a user, a phone, a browser, an LLM and an agent. The
   button before Excalidraw's *More tools* has the others (the table, the stream, the model, the neural network and
-  the agent loop), and any figure a narrow window has no room for. On a phone-sized screen, the database and the
-  message are in the toolbar, and one menu after them has the others.
+  the agent loop), and any figure a narrow window has no room for. On a phone-sized screen, the database is in the
+  toolbar, and the message too from 490 px wide; one menu after them has the others.
 - **Plain files.** A drawing is standard Excalidraw JSON, images included, with nothing added. Keys that another
   tool put at the top of the file are kept when Excaliboard saves it.
 - **Written only when you change it.** Opening a drawing, scrolling, zooming and selecting never write the file. A
@@ -222,7 +222,7 @@ diagram, a weekend trip plan, and a short tour of Excaliboard itself. Copy the f
   colours, stroke and font, as a new rectangle does. Excalidraw's toolbar has no place for other tools, so the build
   changes it to ask Excaliboard for the buttons in the diamond's and the ellipse's places: in the desktop layout,
   Excaliboard puts there the common figures, and the menu of the others, which goes to the toolbar's end; in the
-  phone layout, the database and the message, and that menu.
+  phone layout, the database, the message from 490 px wide, and that menu.
 - **One window.** Excalidraw works only in Obsidian's main window. A drawing moved to a separate window shows a note
   to move it back, after its pending edit is saved.
 

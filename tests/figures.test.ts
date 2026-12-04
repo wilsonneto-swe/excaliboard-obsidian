@@ -308,6 +308,18 @@ describe('FIT', () => {
     for (const pin of left) expect(pin.x + pin.width).toBeCloseTo(chip.x, 1);
   });
 
+  it("grows a narrow topic too small for its name's letters, so its body, and the name, end where its end begins", () => {
+    // At 36 px, a letter and the padding are wider than a 40 x 30 topic's body. Narrower than half its height, the
+    // topic's body gets half of each pixel it widens by, and all of it from there.
+    const { elements } = build('topic', { x: 0, y: 0, width: 40, height: 30 }, { ...STYLE, fontSize: 36 });
+    const [end] = ofType(elements, 'ellipse');
+    const [body] = ofType(elements, 'rectangle');
+    const [label] = ofType(elements, 'text');
+    expect(body!.x + body!.width).toBeLessThanOrEqual(end!.x + 0.5);
+    expect(label!.x + label!.width).toBeLessThanOrEqual(end!.x + 0.5);
+    expect(end!.x).toBeGreaterThan(20); // it grew
+  });
+
   it("gives a narrow table's header the lines its name needs, with the columns right under it", () => {
     const { elements } = build('table', { x: 0, y: 0, width: 80, height: 80 }, { ...STYLE, fontSize: 36 });
     const [columns, columnsLabel, header, headerLabel] = elements as [
