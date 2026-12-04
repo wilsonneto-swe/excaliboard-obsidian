@@ -28,10 +28,9 @@ that Excalidraw doesn't: what it remembers for you, such as where you left each 
   place a figure, or drag to size it; its name is selected, ready to type over. Arrows attach to it and follow it. A
   figure is Excalidraw's own lines, rectangles and text in a group, so the drawing stays a plain file that
   excalidraw.com draws the same ([How it works](#how-it-works)).
-- **Two modes for the toolbar.** *System design (simple)*, the default, puts the common figures in the toolbar after
-  the rectangle: a database, a message, an event, a queue, a topic, a user, a phone, a browser, an LLM and an agent.
-  *System design (full)* puts every figure in a row of its own under the toolbar, after the rectangle, in four
-  groups. Switch them in the menu after the figures (or in the settings); your choice is kept. Every figure's key
+- **Two modes for the toolbar.** *System design (simple)*, the default, puts the essentials in the toolbar after the
+  rectangle: a database, a message (which can stand for an event), a queue, a user and an agent. *System design
+  (full)* puts every figure in a row of its own under the toolbar, after the rectangle, in four groups. Switch them in the menu after the figures (or in the settings); your choice is kept. Every figure's key
   works in either mode. The figures a narrow window has no room for are in that menu, and on a phone-sized screen
   all but the database and the message are.
 - **Plain files.** A drawing is standard Excalidraw JSON, images included, with nothing added. Keys that another

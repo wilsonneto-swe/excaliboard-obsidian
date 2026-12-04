@@ -2,7 +2,8 @@
  * MODES: what the toolbar offers (figure-tools.tsx), which its figures' menu switches between and the host keeps for
  * the user: the plugin in its settings (data.json), the web version in the browser. No Excalidraw here, so that the
  * plugin's settings tab can list the modes without loading the editor.
- *  - System design (simple), the default: the common figures in the toolbar itself, after Excalidraw's rectangle.
+ *  - System design (simple), the default: the essentials in the toolbar itself, after Excalidraw's rectangle: a
+ *    database, a message (which stands for an event too), a queue, a user and an agent.
  *  - System design (full): every figure, in a row of its own under the toolbar.
  * Another kind of drawing to come (UI/UX, say) is one more mode here, with its own figures.
  */
@@ -20,7 +21,7 @@ export const TOOLBAR_MODES = {
   'system-design-simple': {
     title: 'System design (simple)',
     row: false,
-    kinds: ['database', 'message', 'event', 'queue', 'topic', 'user', 'phone', 'browser', 'llm', 'agent'],
+    kinds: ['database', 'message', 'queue', 'user', 'agent'],
   },
   'system-design': { title: 'System design (full)', row: true, kinds: 'all' },
 } as const satisfies Record<string, ToolbarModeSpec>;

@@ -163,6 +163,18 @@ describe('TOOLBAR', () => {
     expect(button()).toBe(more);
   });
 
+  it("MODES: shows a figure picked by its key on the menu's button, selected, when the mode gives it no button", () => {
+    const { tools, state } = setup({ width: 1400 }); // System design (simple): no event
+    const trigger = () => /<button[^>]*more-figures[^>]*>/.exec(markup(tools.renderShape('diamond')))?.[0] ?? '';
+    expect(trigger()).not.toContain('--selected');
+    expect(tools.onKeyDown(new KeyboardEvent('keydown', { key: 'E', shiftKey: true }))).toBe(true);
+    expect(state.activeTool).toMatchObject({ type: 'custom', customType: 'event' });
+    expect(trigger()).toContain('App-toolbar__extra-tools-trigger--selected');
+    expect(trigger()).toContain('title="Mode: System design (simple)"');
+    state.activeTool = { type: 'custom', customType: 'database', locked: false, lastActiveTool: null }; // a button
+    expect(trigger()).not.toContain('--selected');
+  });
+
   it("puts the database and the message in the diamond's and the ellipse's places in the phone layout, and the rest in a menu", () => {
     const phone = setup({ width: 600 }).tools;
     expect(phone.renderShape('rectangle')).toBeUndefined(); // Excalidraw's own, in its toolbar
@@ -184,24 +196,12 @@ describe('TOOLBAR', () => {
     const { tools } = setup({ width: 1400 });
     expect(tools.mode).toBe('system-design-simple');
     expect(tools.renderShape('rectangle')).toBeUndefined(); // Excalidraw's own, in its place
-    expect(ids(tools.renderShape('diamond'))).toEqual([
-      'database',
-      'message',
-      'event',
-      'queue',
-      'topic',
-      'user',
-      'phone',
-      'browser',
-      'llm',
-      'agent',
-      'more-figures',
-    ]);
+    expect(ids(tools.renderShape('diamond'))).toEqual(['database', 'message', 'queue', 'user', 'agent', 'more-figures']);
     expect(tools.renderShape('ellipse')).toBeNull();
     expect(markup(tools.renderShape('diamond'))).not.toContain('excaliboard-figures-row');
     // The figures too specific for it: in the full mode only.
     const left = FIGURE_GROUPS.flat().filter((kind) => !kindsOf('system-design-simple').includes(kind));
-    expect(left).toEqual(['table', 'stream', 'model', 'network', 'loop']);
+    expect(left).toEqual(['table', 'event', 'topic', 'stream', 'phone', 'browser', 'model', 'network', 'llm', 'loop']);
   });
 
   it('MODES: folds what the bar has no room for into the menu; an open sidebar takes room', () => {
@@ -209,7 +209,8 @@ describe('TOOLBAR', () => {
       ids(setup({ width, ...extra }).tools.renderShape('diamond')).filter((id) => id !== 'more-figures').length;
     expect([1400, 1240, 1239, 1000, 840, 839].map((width) => figuresInBar(width, 10))).toEqual([10, 10, 9, 4, 0, 0]);
     expect(inBar(1000)).toBe(4);
-    expect(inBar(1400, { openSidebar: { name: 'boards' } })).toBe(6);
+    expect(inBar(1100)).toBe(5);
+    expect(inBar(1100, { openSidebar: { name: 'boards' } })).toBe(0);
     expect(roomOf({ width: 1400, openSidebar: { name: 'library' } })).toBe(1098);
     expect(roomOf({ width: 1400, openSidebar: null })).toBe(1400);
     // In the full mode's row too.

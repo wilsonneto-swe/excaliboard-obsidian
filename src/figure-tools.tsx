@@ -18,7 +18,8 @@
  *    the laser) or by another figure. The topic has P, for pub/sub; the stream K, for Kafka; the phone M, for mobile;
  *    the model I, for AI; and the agent loop O, for its shape. The database has D, the key of the diamond, whose place
  *    it took; O alone still gives Excalidraw's ellipse, which has no button any more. Every figure's key works in
- *    every mode, its button shown or not.
+ *    every mode, its button shown or not: a figure in use without a button of its own shows on the menu's button,
+ *    selected, until it is placed.
  *  - TOOL: each figure is one of Excalidraw's custom tools. As with its own shapes, Excalidraw switches back to the
  *    selection tool after one figure (unless the tool is locked), and undo takes the figure away in one step.
  *  - PLACE: a click puts the figure at its size, centred on the pointer; a drag sizes it from where it started. Shift
@@ -365,9 +366,10 @@ function RectangleButton(props: { group: string; checked: boolean; onSelect: () 
 }
 
 /**
- * TOOLBAR: the figures a toolbar has no room for, in one menu drawn like Excalidraw's "More tools". Its button shows
- * the figure in use when it is one of them (selected, as Excalidraw shows its own), or else that it holds more
- * figures; a click elsewhere or Escape closes the menu, as Excalidraw's own do.
+ * TOOLBAR: the figures a toolbar has no room for, in one menu drawn like Excalidraw's "More tools", and the modes.
+ * Its button shows the figure in use when no button of its own shows it (one in the menu, or one the mode leaves out,
+ * picked by its key), selected, as Excalidraw shows its own; or else that it holds more. A click elsewhere or Escape
+ * closes the menu, as Excalidraw's own do.
  */
 function MoreFigures(props: {
   kinds: readonly FigureKind[];
@@ -397,7 +399,7 @@ function MoreFigures(props: {
     };
   }, [open]);
   const { kinds } = props;
-  const inUse = props.active !== null && kinds.includes(props.active) ? props.active : null;
+  const inUse = props.active;
   const titles = kinds.map((kind) => FIGURES[kind].title).join(', ');
   const mode = TOOLBAR_MODES[props.mode].title;
   return (
@@ -589,11 +591,12 @@ export class FigureTools {
         onSelect={() => this.select(kind)}
       />
     );
-    const menu = (rest: readonly FigureKind[]) => (
+    // The figure in use, for the menu's button, when no button of its own shows it.
+    const menu = (rest: readonly FigureKind[], buttons: readonly FigureKind[]) => (
       <MoreFigures
         key="more"
         kinds={rest}
-        active={active}
+        active={active !== null && !buttons.includes(active) ? active : null}
         onSelect={(kind) => this.select(kind)}
         mode={this.mode}
         onMode={(mode) => this.changeMode(mode)}
@@ -621,7 +624,7 @@ export class FigureTools {
               )
             );
           })}
-          {menu(kinds.slice(shown.length))}
+          {menu(kinds.slice(shown.length), shown)}
         </FigureRow>
       );
     }
@@ -631,7 +634,10 @@ export class FigureTools {
       return (
         <Fragment key={value}>
           {inline.map((kind) => button(kind))}
-          {menu(kinds.filter((kind) => kind !== 'database' && !inline.includes(kind)))}
+          {menu(
+            kinds.filter((kind) => kind !== 'database' && !inline.includes(kind)),
+            kinds.includes('database') ? ['database', ...inline] : inline,
+          )}
         </Fragment>
       );
     }
@@ -641,7 +647,7 @@ export class FigureTools {
     return (
       <Fragment key={value}>
         {inline.map((kind) => button(kind))}
-        {menu(kinds.slice(inline.length))}
+        {menu(kinds.slice(inline.length), inline)}
       </Fragment>
     );
   };
