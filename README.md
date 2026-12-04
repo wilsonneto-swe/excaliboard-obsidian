@@ -51,7 +51,8 @@ that Excalidraw doesn't: what it remembers for you, such as where you left each 
   Excalidraw that would ([How it works](#how-it-works)).
 - **Drawings from your AI agent.** An agent skill teaches Claude, or another agent, to write drawings that open here
   ([For AI agents](#for-ai-agents)).
-- **On the web, too.** The same editor and figures in a page of its own, without Obsidian, at
+- **On the web, too.** The same editor and figures in a page of its own, without Obsidian, with as many boards as you
+  like, saved in your browser as you draw, at
   [wilsonneto-swe.github.io/excaliboard-obsidian](https://wilsonneto-swe.github.io/excaliboard-obsidian/)
   ([Web version](#web-version)).
 
@@ -237,13 +238,21 @@ The web version is Excaliboard's editor in a page of its own, for drawing withou
 same system-design figures and keys, and the same plain `.excalidraw` files. It is at
 **[wilsonneto-swe.github.io/excaliboard-obsidian](https://wilsonneto-swe.github.io/excaliboard-obsidian/)**.
 
-- **Files.** Open a drawing with the menu's **Open** (Cmd/Ctrl+O) or by dropping it on the page, and save it with
-  **Save to...**. In Chrome and Edge, Cmd/Ctrl+S then saves back to the file you opened; other browsers download it.
-  The file is the JSON that excalidraw.com and the plugin write, so it opens in both.
-- **Your drawing stays in your browser.** The drawing you are working on is kept in the browser's storage
-  (IndexedDB, for this page only) and comes back the next time you open the page, until **Open** or **Reset the
-  canvas** replaces it. A first visit starts with a drawing of the figures. Nothing is uploaded: like the plugin, the
-  page loads nothing from the web and sends nothing anywhere, and once it is open it works offline.
+- **Boards.** Keep as many drawings as you like, each a board with its name. The board's name at the bottom of the
+  page, or **Boards** in the menu, opens the boards panel: **New board**, and your boards with a picture of each, the
+  most recently edited first (with a search once there are five). A click opens a board, and its **⋯** menu
+  renames, duplicates, downloads or deletes it (after asking). **Make a copy**, in the menu, copies
+  the board you are on and opens the copy. The pin docks the panel beside the canvas.
+- **Saved as you draw, in your browser.** Every change is saved a moment later, in the browser's storage (IndexedDB,
+  for this page only), and the next visit opens the board you were on; the board's name at the bottom of the page
+  says **Saved**. There is no account, and nothing is uploaded: like the plugin, the page loads nothing from the web
+  and sends nothing anywhere, and once it is open it works offline. A first visit starts with a board of the figures;
+  the drawing an earlier version kept becomes the board "My board". Tabs of the page share the boards. A browser
+  that keeps nothing for the page (some private windows) keeps the boards until the page closes, and says so.
+- **Files.** The panel's import button opens `.excalidraw` files as new boards, and a board's **Download** saves it as
+  one. The menu's **Open** (Cmd/Ctrl+O), or dropping a file on the page, replaces the open board's drawing instead,
+  and **Save to...** saves it; in Chrome and Edge, Cmd/Ctrl+S then saves back to the file you opened. The file is the
+  JSON that excalidraw.com and the plugin write, so it opens in both.
 - **What only the plugin does.** A link to a note (`[[Note]]`) opens in Obsidian only; links to websites open in a new
   tab. A drawing opens as Excalidraw 0.18.1 opens it, which leaves out elements it doesn't know, such as the sticky
   notes excalidraw.com saves today: save such a drawing under a new name.
@@ -277,8 +286,8 @@ three things in its own folder (`.obsidian/plugins/excaliboard/`): `data.json`, 
 the scroll position and zoom of each drawing, `backups/`, the session backups, and `saving/`, which holds a
 drawing's new version only while it is being saved. Every file goes through Obsidian's vault API: Excaliboard doesn't
 use Node's file system, keeps nothing in the window's localStorage and runs no generated code. On phones and tablets
-it writes no drawing and keeps no backup. The web version makes no network requests either; it keeps the drawing you
-are working on in your browser's IndexedDB, for its own page only ([Web version](#web-version)).
+it writes no drawing and keeps no backup. The web version makes no network requests either; it keeps your boards in
+your browser's IndexedDB, for its own page only ([Web version](#web-version)).
 
 ## Building from source
 

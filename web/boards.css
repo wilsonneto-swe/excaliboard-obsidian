@@ -1,0 +1,427 @@
+/* BOARDS (web/boards-ui.tsx): the boards panel and the bottom bar's pill, in Excalidraw's own colours and sizes, which
+   follow its light and dark themes. Only the web version has boards; the plugin's stylesheet is src/styles.css. */
+
+.excalidraw .excaliboard-boards {
+  --excaliboard-danger: #c92a2a;
+  --excaliboard-danger-bg: #e03131;
+  --excaliboard-danger-text: #ffffff;
+  --excaliboard-muted: var(--color-gray-60);
+}
+.excalidraw.theme--dark .excaliboard-boards {
+  --excaliboard-danger: #ffa8a5;
+  --excaliboard-danger-bg: #ffa8a5;
+  --excaliboard-danger-text: #1b1b1f;
+  --excaliboard-muted: var(--color-gray-40);
+}
+
+.excalidraw .excaliboard-boards__title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+.excalidraw .excaliboard-boards__count {
+  min-width: 1.25rem;
+  padding: 0 0.375rem;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--color-surface-low);
+  color: var(--excaliboard-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  text-align: center;
+}
+.excalidraw.theme--dark .excaliboard-boards__count {
+  background: var(--color-surface-high);
+}
+
+.excalidraw .excaliboard-boards__panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+  padding: 0.75rem;
+  box-sizing: border-box;
+  font-family: var(--ui-font);
+  color: var(--color-on-surface);
+}
+
+/* New board and Import */
+.excalidraw .excaliboard-boards__actions {
+  display: flex;
+  gap: 0.5rem;
+}
+.excalidraw .excaliboard-boards__new,
+.excalidraw .excaliboard-boards__import {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 2.25rem;
+  border: none;
+  border-radius: var(--border-radius-lg);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.excalidraw .excaliboard-boards__new {
+  flex: 1;
+  background: var(--color-primary);
+  color: var(--color-surface-lowest);
+}
+.excalidraw .excaliboard-boards__new:hover {
+  background: var(--color-primary-darker);
+}
+.excalidraw .excaliboard-boards__new:active {
+  background: var(--color-brand-active);
+}
+.excalidraw .excaliboard-boards__import {
+  width: 2.25rem;
+  background: var(--color-surface-low);
+  color: var(--color-on-surface);
+}
+.excalidraw .excaliboard-boards__import:hover {
+  background: var(--color-surface-high);
+}
+.excalidraw .excaliboard-boards__import:active {
+  box-shadow: 0 0 0 1px var(--color-brand-active);
+}
+.excalidraw .excaliboard-boards__new svg,
+.excalidraw .excaliboard-boards__import svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* Search */
+.excalidraw .excaliboard-boards__search {
+  position: relative;
+  display: block;
+}
+.excalidraw .excaliboard-boards__search svg {
+  position: absolute;
+  top: 50%;
+  left: 0.625rem;
+  width: 1rem;
+  height: 1rem;
+  transform: translateY(-50%);
+  color: var(--excaliboard-muted);
+  pointer-events: none;
+}
+.excalidraw .excaliboard-boards__search input {
+  width: 100%;
+  height: 2.25rem;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 0.75rem 0 2.125rem;
+  border: 1px solid var(--input-border-color);
+  border-radius: var(--border-radius-lg);
+  background: var(--input-bg-color);
+  color: var(--color-on-surface);
+  font-family: inherit;
+  font-size: 0.875rem;
+  outline: none;
+}
+.excalidraw .excaliboard-boards__search input:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 1px var(--color-primary);
+}
+
+/* The list */
+.excalidraw .excaliboard-boards__list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-height: 0;
+  margin: 0 -0.375rem;
+  padding: 0.125rem 0.375rem;
+  overflow-y: auto;
+  list-style: none;
+}
+.excalidraw .excaliboard-boards__empty {
+  padding: 1rem 0.5rem;
+  color: var(--excaliboard-muted);
+  font-size: 0.875rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.excalidraw .excaliboard-boards__note {
+  margin: 0;
+  color: var(--excaliboard-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+/* A board */
+.excalidraw .excaliboard-board {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  border-radius: var(--border-radius-lg);
+}
+.excalidraw .excaliboard-board:hover,
+.excalidraw .excaliboard-board.has-menu {
+  background: var(--color-surface-mid);
+}
+.excalidraw.theme--dark .excaliboard-board:hover,
+.excalidraw.theme--dark .excaliboard-board.has-menu {
+  background: var(--color-surface-low);
+}
+.excalidraw .excaliboard-board.is-open {
+  background: var(--color-surface-primary-container);
+}
+.excalidraw .excaliboard-board__main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.375rem;
+  border: none;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.excalidraw .excaliboard-board__main:focus-visible,
+.excalidraw .excaliboard-board__more:focus-visible,
+.excalidraw .excaliboard-board__menu button:focus-visible,
+.excalidraw .excaliboard-board__answer:focus-visible,
+.excalidraw .excaliboard-boards__new:focus-visible,
+.excalidraw .excaliboard-boards__import:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+.excalidraw .excaliboard-board__picture {
+  flex: none;
+  width: 4.5rem;
+  height: 3rem;
+  box-sizing: border-box;
+  border-radius: var(--border-radius-md);
+  background: #ffffff;
+  box-shadow: 0 0 0 1px var(--color-surface-high);
+  object-fit: contain;
+  /* The picture is drawn light, as Excalidraw's canvas is: its dark theme inverts it as it inverts the canvas. */
+  filter: var(--theme-filter);
+}
+.excalidraw .excaliboard-board__picture.is-empty {
+  display: grid;
+  place-items: center;
+  background: var(--color-surface-low);
+  color: var(--excaliboard-muted);
+  filter: none;
+}
+.excalidraw .excaliboard-board__picture.is-empty svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.excalidraw .excaliboard-board__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+.excalidraw .excaliboard-board__name {
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.excalidraw .excaliboard-board.is-open .excaliboard-board__name {
+  color: var(--color-on-primary-container);
+}
+.excalidraw .excaliboard-board__when {
+  color: var(--excaliboard-muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.excalidraw .excaliboard-board__name-field {
+  width: 100%;
+  height: 1.5rem;
+  box-sizing: border-box;
+  margin: -0.125rem 0;
+  padding: 0 0.25rem;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--border-radius-md);
+  background: var(--input-bg-color);
+  box-shadow: 0 0 0 1px var(--color-primary);
+  color: var(--color-on-surface);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  outline: none;
+}
+
+/* A board's menu */
+.excalidraw .excaliboard-board__menu-anchor {
+  position: relative;
+  flex: none;
+  margin-right: 0.25rem;
+}
+.excalidraw .excaliboard-board__more {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: var(--border-radius-md);
+  background: none;
+  color: var(--excaliboard-muted);
+  cursor: pointer;
+  opacity: 0;
+}
+.excalidraw .excaliboard-board:hover .excaliboard-board__more,
+.excalidraw .excaliboard-board:focus-within .excaliboard-board__more,
+.excalidraw .excaliboard-board.has-menu .excaliboard-board__more {
+  opacity: 1;
+}
+@media (hover: none) {
+  .excalidraw .excaliboard-board__more {
+    opacity: 1;
+  }
+}
+.excalidraw .excaliboard-board__more:hover,
+.excalidraw .excaliboard-board__more[aria-expanded='true'] {
+  background: var(--color-surface-high);
+  color: var(--color-on-surface);
+}
+.excalidraw .excaliboard-board__more svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.excalidraw .excaliboard-board__menu {
+  /* Fixed, where its button is (web/boards-ui.tsx): the list's scrolling would cut it off. */
+  position: fixed;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 10rem;
+  padding: 0.375rem;
+  border-radius: var(--border-radius-lg);
+  background: var(--island-bg-color);
+  box-shadow: var(--shadow-island);
+}
+.excalidraw.theme--dark .excaliboard-board__menu {
+  box-shadow: var(--shadow-island), 0 0 0 1px var(--color-surface-high);
+}
+.excalidraw .excaliboard-board__menu button {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  height: 2rem;
+  margin: 0;
+  padding: 0 0.5rem;
+  border: none;
+  border-radius: var(--border-radius-md);
+  background: none;
+  color: var(--color-on-surface);
+  font-family: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.excalidraw .excaliboard-board__menu button:hover {
+  background: var(--color-surface-high);
+}
+.excalidraw .excaliboard-board__menu button svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+.excalidraw .excaliboard-board__menu button.is-danger {
+  color: var(--excaliboard-danger);
+}
+
+/* Deleting a board: the question in its place */
+.excalidraw .excaliboard-board.is-confirming {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  background: var(--color-surface-low);
+}
+.excalidraw .excaliboard-board__question {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.excalidraw .excaliboard-board__question-name {
+  font-weight: 600;
+}
+.excalidraw .excaliboard-board__answers {
+  display: flex;
+  gap: 0.5rem;
+}
+.excalidraw .excaliboard-board__answer {
+  flex: 1;
+  height: 2rem;
+  border: none;
+  border-radius: var(--border-radius-md);
+  background: var(--island-bg-color);
+  color: var(--color-on-surface);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.excalidraw .excaliboard-board__answer:hover {
+  background: var(--color-surface-high);
+}
+.excalidraw .excaliboard-board__answer.is-danger {
+  background: var(--excaliboard-danger-bg);
+  color: var(--excaliboard-danger-text);
+}
+.excalidraw .excaliboard-board__answer.is-danger:hover {
+  filter: brightness(0.92);
+}
+
+/* The bottom bar's pill: Excalidraw's sidebar-trigger (its Library button), with a name and a status. */
+.excalidraw .sidebar-trigger.excaliboard-board-pill {
+  max-width: min(22rem, 40vw);
+  padding: 0 0.75rem;
+  line-height: 1.2;
+  font-size: 0.875rem;
+  letter-spacing: normal;
+}
+.excalidraw .sidebar-trigger.excaliboard-board-pill svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+.excalidraw .excaliboard-board-pill__name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.excalidraw .excaliboard-board-pill__status {
+  flex: none;
+  color: var(--color-gray-60);
+  font-size: 0.75rem;
+}
+.excalidraw.theme--dark .excaliboard-board-pill__status {
+  color: var(--color-gray-40);
+}
+.excalidraw .excaliboard-board-pill.is-failed .excaliboard-board-pill__status {
+  color: #c92a2a;
+  font-weight: 600;
+}
+.excalidraw.theme--dark .excaliboard-board-pill.is-failed .excaliboard-board-pill__status {
+  color: #ffa8a5;
+}

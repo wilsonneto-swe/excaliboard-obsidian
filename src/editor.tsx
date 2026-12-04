@@ -30,6 +30,7 @@ import {
 } from '@excalidraw/excalidraw';
 import type { ExcalidrawElement, NonDeletedExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { AppState, BinaryFiles, ExcalidrawImperativeAPI, UIOptions } from '@excalidraw/excalidraw/types';
+import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { FigureTools } from './figure-tools';
 import { SAVED_APP_STATE, type SceneData } from './scene';
@@ -67,6 +68,13 @@ export interface EditorProps {
    * them out: Obsidian owns the file.
    */
   fileActions?: boolean;
+  /**
+   * Parts of Excalidraw's interface a host adds, as Excalidraw's own components (MainMenu, Footer, Sidebar): the web
+   * version's boards. The plugin adds none.
+   */
+  children?: ReactNode;
+  /** The name of a host's sidebar (see children) to show open from the start. */
+  openSidebar?: string;
 }
 
 export type EditorHandle = {
@@ -85,6 +93,8 @@ export type EditorHandle = {
   exportImage(): void;
   /** Shows a message in Excalidraw's own toast. */
   toast(message: string): void;
+  /** Opens or closes a sidebar, by its name; `open` forces one or the other. */
+  toggleSidebar(name: string, open?: boolean): void;
   unmount(): void;
 };
 
@@ -210,6 +220,7 @@ export function mountEditor(container: HTMLElement, props: EditorProps): EditorH
   const appState = {
     ...Object.fromEntries(SAVED_APP_STATE.filter((key) => fileState[key] !== undefined).map((k) => [k, fileState[k]])),
     ...(viewState ? { scrollX: viewState.scrollX, scrollY: viewState.scrollY, zoom: { value: viewState.zoom } } : {}),
+    ...(props.openSidebar ? { openSidebar: { name: props.openSidebar } } : {}),
   };
   const initialData = {
     elements: props.scene.elements,
@@ -306,7 +317,9 @@ export function mountEditor(container: HTMLElement, props: EditorProps): EditorH
         generateLinkForSelection={elementLink}
         aiEnabled={false}
         autoFocus={false}
-      />,
+      >
+        {props.children}
+      </Excalidraw>,
     );
   render();
 
@@ -356,6 +369,9 @@ export function mountEditor(container: HTMLElement, props: EditorProps): EditorH
     },
     toast(message) {
       api?.setToast({ message, closable: true, duration: 5000 });
+    },
+    toggleSidebar(sidebar, open) {
+      api?.toggleSidebar({ name: sidebar, ...(open === undefined ? {} : { force: open }) });
     },
     unmount() {
       api = null; // an unmounted Excalidraw reports an empty scene; never let that be saved

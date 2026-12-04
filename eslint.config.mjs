@@ -27,9 +27,9 @@ export default defineConfig([
     },
   },
   {
-    // The web version (web/) is a page of its own, outside Obsidian, which has no popout windows there.
+    // The web version (web/) is a page of its own, outside Obsidian: no popout windows, and no createEl.
     files: ['web/**'],
-    rules: { 'obsidianmd/prefer-active-doc': 'off' },
+    rules: { 'obsidianmd/prefer-active-doc': 'off', 'obsidianmd/prefer-create-el': 'off' },
   },
   {
     // The scripts run in Node, never in Obsidian. The recommended config gives Node's globals only to the code of a
