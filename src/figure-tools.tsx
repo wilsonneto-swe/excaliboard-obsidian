@@ -1,13 +1,18 @@
 /**
  * The toolbar's system-design figures (figures.ts): their buttons and keys, and how a figure is placed and named.
- *  - TOOLBAR: Excalidraw's toolbar asks for these buttons through a build patch (esbuild.config.mjs FIGURES): the
- *    database takes the diamond's place (3) and the message the ellipse's (4), followed by the queue, the event, the
- *    table, the user and the topic. In a tab too narrow for their buttons, the figures after the message share one
- *    menu, and in the narrowest the message joins them (buttonsAfterDatabase).
- *  - KEYS: the database and the message have the digits of the places they take, 3 and 4, and every figure has its
- *    first letter (SHORTCUTS), with Shift where the letter is one of Excalidraw's own keys: Q locks the tool, E is the
- *    eraser and T the text. The topic's T is the table's, so it has P, for pub/sub. The database has D, the key of the
- *    diamond, whose place it took; O still gives Excalidraw's ellipse, which has no button any more.
+ *  - TOOLBAR: Excalidraw's toolbar asks for these buttons through a build patch (esbuild.config.mjs FIGURES), in the
+ *    places of its diamond and its ellipse, which it no longer shows. In the desktop layout, the figures have a row of
+ *    their own under Excalidraw's tools, in groups (FIGURE_GROUPS): data, messages, clients and AI. The row stays
+ *    clear of the panel Excalidraw opens on its left; the figures it has no room for share its last button's menu
+ *    (figuresInRow). In the phone layout, whose toolbar is a row of its own already, the database takes the diamond's
+ *    place and the message the ellipse's, and the other figures share one menu after them; in the narrowest, the
+ *    message joins them.
+ *  - KEYS: the database and the message have the digits of the places they took in the toolbar, 3 and 4, and every
+ *    figure has a letter (SHORTCUTS), with Shift where the letter is taken: by one of Excalidraw's own keys (Q locks
+ *    the tool, E is the eraser, T the text, P the pencil, L the line, A the arrow, O the ellipse, I the eyedropper) or
+ *    by another figure. The topic has P, for pub/sub; the phone M, for mobile; the model I, for AI; and the agent
+ *    loop O, for its shape. The database has D, the key of the diamond, whose place it took; O alone still gives
+ *    Excalidraw's ellipse, which has no button any more.
  *  - TOOL: each figure is one of Excalidraw's custom tools. As with its own shapes, Excalidraw switches back to the
  *    selection tool after one figure (unless the tool is locked), and undo takes the figure away in one step.
  *  - PLACE: a click puts the figure at its size, centred on the pointer; a drag sizes it from where it started. Shift
@@ -34,10 +39,16 @@ import {
   type FigureStyle,
 } from './figures';
 
-/** TOOLBAR: the database has the diamond's place; the ellipse's holds the others, as buttons or in one menu. */
-const AFTER_DATABASE: readonly FigureKind[] = ['message', 'queue', 'event', 'table', 'user', 'topic'];
+/** TOOLBAR: the figures in their groups, in the order of the desktop layout's row: data, messages, clients and AI. */
+export const FIGURE_GROUPS: readonly (readonly FigureKind[])[] = [
+  ['database', 'table'],
+  ['message', 'event', 'queue', 'topic'],
+  ['user', 'phone', 'browser'],
+  ['model', 'network', 'llm', 'agent', 'loop'],
+];
+const IN_ORDER: readonly FigureKind[] = FIGURE_GROUPS.flat();
 
-/** KEYS: each figure's letter (and digit), with Shift where Excalidraw has the letter. */
+/** KEYS: each figure's letter (and digit), with Shift where the letter is taken. */
 const SHORTCUTS: Record<FigureKind, { letter: string; shift?: true; digit?: string }> = {
   database: { letter: 'D', digit: '3' },
   message: { letter: 'M', digit: '4' },
@@ -46,6 +57,13 @@ const SHORTCUTS: Record<FigureKind, { letter: string; shift?: true; digit?: stri
   table: { letter: 'T', shift: true },
   user: { letter: 'U' },
   topic: { letter: 'P', shift: true },
+  phone: { letter: 'M', shift: true },
+  browser: { letter: 'B' },
+  model: { letter: 'I', shift: true },
+  network: { letter: 'N' },
+  llm: { letter: 'L', shift: true },
+  agent: { letter: 'A', shift: true },
+  loop: { letter: 'O', shift: true },
 };
 
 /**
@@ -68,18 +86,39 @@ export function keysOf(kind: FigureKind): string {
   return digit ? `${key} or ${digit}` : key;
 }
 
+/** TOOLBAR: Excalidraw's phone layout, for an editor narrower than 730 px, or lower than 500 px and narrower than 1000. */
+export const isPhoneLayout = (width: number, height: number): boolean =>
+  width < 730 || (height < 500 && width < 1000);
+
 /**
- * TOOLBAR: how many of the figures after the database have a button of their own in an editor `width` by `height` px;
- * the others share one menu. Excalidraw's desktop layout puts its menu, its toolbar and its library button in one row,
- * which fills about 760 px already: all six buttons need 200 px more, from 980 px, and the message's button and the
- * menu's need 40, from 800. Its phone layout, for an editor narrower than 730 px (or lower than 500 px and narrower
- * than 1000), gives the toolbar a row of its own, which holds all six from 670 px and the message and the menu from
- * 490. Below that, the menu alone takes the place of Excalidraw's ellipse, and the toolbar is as wide as its own.
+ * TOOLBAR: the row's sizes, in px. A button takes 40 (36 and the gap), a divider between groups 13 (1, its margins
+ * and the gap) and the menu's button 40; the row is centred under the toolbar, and keeps 234 px clear on either
+ * side, for the panel Excalidraw opens on the left of a selection (202 px from 16), and its padding.
  */
-export function buttonsAfterDatabase(width: number, height: number): number {
-  const phone = width < 730 || (height < 500 && width < 1000);
-  const [all, message] = phone ? [670, 490] : [980, 800];
-  return width >= all ? AFTER_DATABASE.length : width >= message ? 1 : 0;
+const ROW = { button: 40, divider: 13, menu: 40, side: 234, padding: 8 };
+
+/**
+ * TOOLBAR: how many figures, in the order of FIGURE_GROUPS, the desktop layout's row holds in an editor `width` px
+ * wide; the others share the menu at its end. All of them from about 1080 px.
+ */
+export function figuresInRow(width: number): number {
+  const room = width - 2 * ROW.side - ROW.padding;
+  const starts = new Set(FIGURE_GROUPS.slice(1).map((group) => group[0]));
+  let used = 0;
+  for (const [i, kind] of IN_ORDER.entries()) {
+    used += ROW.button + (starts.has(kind) ? ROW.divider : 0);
+    const menu = i + 1 < IN_ORDER.length ? ROW.menu : 0;
+    if (used + menu > room) return i;
+  }
+  return IN_ORDER.length;
+}
+
+/**
+ * TOOLBAR: the phone layout's figures after the database's button: the message's button from 490 px, and the menu
+ * that holds the others. Its toolbar has a row of its own, which Excalidraw's own tools fill below 490.
+ */
+export function phoneButtons(width: number): FigureKind[] {
+  return width >= 490 ? ['message'] : [];
 }
 
 /** The buttons' icons, drawn like Excalidraw's own (24 units, 1.5 strokes). */
@@ -102,7 +141,14 @@ const ICONS: Record<FigureKind, ReactNode> = {
       <path d="M7.5 8v8M12 8v8M16.5 8v8" />
     </>
   ),
-  event: <path d="M13.1 3l-7.5 10.4h6.1l-1.1 7.6l7.8 -10.8h-6.1z" />,
+  event: (
+    <>
+      <path d="M12 16.5h-8a1 1 0 0 1 -1 -1v-10a1 1 0 0 1 1 -1h13a1 1 0 0 1 1 1v5.5" />
+      <path d="M3 5l7.5 5.5l7.5 -5.5" />
+      <circle cx="17.5" cy="16.5" r="4.5" />
+      <path d="M18 13.8l-2.1 3h1.9l-.5 2.4l2.2 -3.1h-1.9z" />
+    </>
+  ),
   table: (
     <>
       <rect x="4" y="4" width="16" height="16" rx="1" />
@@ -119,6 +165,57 @@ const ICONS: Record<FigureKind, ReactNode> = {
     <>
       <ellipse cx="18" cy="12" rx="3" ry="7" />
       <path d="M18 5h-12c-1.66 0 -3 3.13 -3 7s1.34 7 3 7h12" />
+    </>
+  ),
+  phone: (
+    <>
+      <rect x="7" y="3" width="10" height="18" rx="2" />
+      <path d="M11 5.5h2M11 18.5h2" />
+    </>
+  ),
+  browser: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 8.5h18M6 6.25h.01M8.5 6.25h.01M11 6.25h.01" />
+    </>
+  ),
+  model: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="4" />
+      <path d="M11 7.5l1.1 3.4l3.4 1.1l-3.4 1.1l-1.1 3.4l-1.1 -3.4l-3.4 -1.1l3.4 -1.1z" />
+      <path d="M16.5 5.5l.4 1.1l1.1 .4l-1.1 .4l-.4 1.1l-.4 -1.1l-1.1 -.4l1.1 -.4z" />
+    </>
+  ),
+  network: (
+    <>
+      <path d="M5 7l7 -2M5 7l7 7M5 17l7 -12M5 17l7 -3M12 5l7 4M12 14l7 -5M12 5l7 10M12 14l7 1M12 19l7 -10M12 19l7 -4M5 7l7 12M5 17l7 2" />
+      <circle cx="5" cy="7" r="1.4" fill="currentColor" />
+      <circle cx="5" cy="17" r="1.4" fill="currentColor" />
+      <circle cx="12" cy="5" r="1.4" fill="currentColor" />
+      <circle cx="12" cy="14" r="1.4" fill="currentColor" />
+      <circle cx="12" cy="19" r="1.4" fill="currentColor" />
+      <circle cx="19" cy="9" r="1.4" fill="currentColor" />
+      <circle cx="19" cy="15" r="1.4" fill="currentColor" />
+    </>
+  ),
+  llm: (
+    <>
+      <rect x="6" y="6" width="12" height="12" rx="1.5" />
+      <path d="M9 3v3M12 3v3M15 3v3M9 18v3M12 18v3M15 18v3M3 9h3M3 12h3M3 15h3M18 9h3M18 12h3M18 15h3" />
+    </>
+  ),
+  agent: (
+    <>
+      <rect x="5" y="8" width="14" height="11" rx="2" />
+      <path d="M12 8v-3M9.5 12.5h.01M14.5 12.5h.01M10 16h4M3 11.5v4M21 11.5v4" />
+      <circle cx="12" cy="4" r="1" />
+    </>
+  ),
+  loop: (
+    <>
+      <path d="M17.6 7.2a7.5 7.5 0 1 1 -4.4 -3.1" />
+      <path d="M13.6 1.9l-.6 2.3l2.3 .5" />
+      <path d="M12 8.5l.9 2.6l2.6 .9l-2.6 .9l-.9 2.6l-.9 -2.6l-2.6 -.9l2.6 -.9z" />
     </>
   ),
 };
@@ -173,10 +270,27 @@ function FigureButton(props: { kind: FigureKind; group: string; checked: boolean
   );
 }
 
+/** TOOLBAR: the menu's button when no figure of the menu is in use: shapes, one being added. */
+const MORE_FIGURES_ICON = (
+  <svg
+    aria-hidden="true"
+    focusable="false"
+    role="img"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.5}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M4 4h6v6h-6zM14 4h6v6h-6zM4 14h6v6h-6zM14 17h6M17 14v6" />
+  </svg>
+);
+
 /**
  * TOOLBAR: the figures a toolbar has no room for, in one menu drawn like Excalidraw's "More tools". Its button shows
- * the figure in use, or else the last one picked from it, and a click elsewhere or Escape closes the menu, as
- * Excalidraw's own do.
+ * the figure in use when it is one of them (selected, as Excalidraw shows its own), or else that it holds more
+ * figures; a click elsewhere or Escape closes the menu, as Excalidraw's own do.
  */
 function MoreFigures(props: {
   kinds: readonly FigureKind[];
@@ -184,7 +298,6 @@ function MoreFigures(props: {
   onSelect: (kind: FigureKind) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [last, setLast] = useState<FigureKind | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const doc = ref.current?.ownerDocument;
@@ -206,7 +319,6 @@ function MoreFigures(props: {
   }, [open]);
   const { kinds } = props;
   const inUse = props.active !== null && kinds.includes(props.active) ? props.active : null;
-  const shown = inUse ?? (last !== null && kinds.includes(last) ? last : (kinds[0] ?? 'queue'));
   const titles = kinds.map((kind) => FIGURES[kind].title).join(', ');
   return (
     <div className="excaliboard-more-figures" ref={ref}>
@@ -222,7 +334,7 @@ function MoreFigures(props: {
         data-testid="toolbar-more-figures"
         onClick={() => setOpen(!open)}
       >
-        <FigureIcon kind={shown} />
+        {inUse ? <FigureIcon kind={inUse} /> : MORE_FIGURES_ICON}
       </button>
       {open && (
         <div className="dropdown-menu excaliboard-more-figures__menu">
@@ -238,7 +350,6 @@ function MoreFigures(props: {
                 title={FIGURES[kind].title}
                 data-testid={`toolbar-${kind}`}
                 onClick={() => {
-                  setLast(kind);
                   setOpen(false);
                   props.onSelect(kind);
                 }}
@@ -257,12 +368,27 @@ function MoreFigures(props: {
   );
 }
 
+/**
+ * TOOLBAR: the desktop layout's row of figures: an island like the toolbar's, under it, where Excalidraw's hint is
+ * (styles.css moves the hint below it).
+ */
+function FigureRow(props: { children: ReactNode }) {
+  return (
+    <div className="Island excaliboard-figures-row" style={{ '--padding': 1 } as CSSProperties}>
+      <div className="Stack Stack_horizontal" style={{ '--gap': 1 } as CSSProperties}>
+        {props.children}
+      </div>
+    </div>
+  );
+}
+
 /** The figure tool that is active, if one is. */
 const figureOf = (tool: AppState['activeTool'] | undefined): FigureKind | null =>
   tool?.type === 'custom' && isFigureKind(tool.customType) ? tool.customType : null;
 
 /** The editor's current style, which a new figure takes, as a new rectangle does. */
 const styleOf = (state: AppState): FigureStyle => ({
+  canvasColor: state.viewBackgroundColor,
   strokeColor: state.currentItemStrokeColor,
   backgroundColor: state.currentItemBackgroundColor,
   fillStyle: state.currentItemFillStyle,
@@ -325,6 +451,7 @@ export class FigureTools {
     if (value !== 'diamond' && value !== 'ellipse') return undefined;
     const state = this.getApi()?.getAppState();
     const active = figureOf(state?.activeTool);
+    const [width, height] = state ? [state.width, state.height] : [Infinity, Infinity];
     const button = (kind: FigureKind) => (
       <FigureButton
         key={kind}
@@ -334,15 +461,37 @@ export class FigureTools {
         onSelect={() => this.select(kind)}
       />
     );
+    const menu = (kinds: readonly FigureKind[]) =>
+      kinds.length > 0 && (
+        <MoreFigures key="more" kinds={kinds} active={active} onSelect={(kind) => this.select(kind)} />
+      );
+    if (!isPhoneLayout(width, height)) {
+      // The figures' row, under the toolbar, in the diamond's place; the ellipse's stays empty.
+      if (value === 'ellipse') return null;
+      const shown = IN_ORDER.slice(0, figuresInRow(width));
+      return (
+        <FigureRow key={value}>
+          {FIGURE_GROUPS.map((group, g) => {
+            const kinds = group.filter((kind) => shown.includes(kind));
+            return (
+              kinds.length > 0 && (
+                <Fragment key={group[0]}>
+                  {g > 0 && <div className="App-toolbar__divider" />}
+                  {kinds.map((kind) => button(kind))}
+                </Fragment>
+              )
+            );
+          })}
+          {menu(IN_ORDER.slice(shown.length))}
+        </FigureRow>
+      );
+    }
     if (value === 'diamond') return <Fragment key={value}>{button('database')}</Fragment>;
-    const buttons = state ? buttonsAfterDatabase(state.width, state.height) : AFTER_DATABASE.length;
-    const inMenu = AFTER_DATABASE.slice(buttons);
+    const inline = phoneButtons(width);
     return (
       <Fragment key={value}>
-        {AFTER_DATABASE.slice(0, buttons).map((kind) => button(kind))}
-        {inMenu.length > 0 && (
-          <MoreFigures key="more" kinds={inMenu} active={active} onSelect={(kind) => this.select(kind)} />
-        )}
+        {inline.map((kind) => button(kind))}
+        {menu(IN_ORDER.filter((kind) => kind !== 'database' && !inline.includes(kind)))}
       </Fragment>
     );
   };

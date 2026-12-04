@@ -75,7 +75,11 @@ and Excalidraw gets touch.
   - `editor.tsx`: React and Excalidraw, which run only when the first drawing opens.
   - `scene.ts`: reading, writing and fingerprinting a drawing file.
   - `figures.ts`: the system-design figures, built from Excalidraw's own elements. `figure-tools.tsx`: their buttons
-    in the toolbar, their keys, and placing and naming a figure.
+    (a row of their own under the toolbar in the desktop layout, a menu in the phone layout), their keys, and placing
+    and naming a figure. A new figure needs its kind and size (`FIGURE_KINDS`, `FIGURES`) and its drawing (`DRAW`) in
+    `figures.ts`; its key, its icon and its group (`SHORTCUTS`, `ICONS`, `FIGURE_GROUPS`) in `figure-tools.tsx`; its
+    key in the README's Keys and in the web version's welcome drawing (`web/welcome.excalidraw`, whose test checks
+    it). Draw what is inside a figure as lines, which arrows don't bind to: only its body takes arrows.
   - `view-state.ts`: scroll and zoom per drawing. `settings.ts`: the settings tab. `constants.ts`: every name,
     from `manifest.json`.
 - `tests/`: vitest. `tests/obsidian-mock.ts` is a stand-in for Obsidian whose `TextFileView` behaves as Obsidian 1.15's
@@ -122,7 +126,8 @@ Pull requests are reviewed here and ship with the next release.
   every way the new version could go online (fetch, picture and iframe sources, CSS url() built from drawing data,
   uploads) and update the patches. Check that `stubs/mermaid-to-excalidraw` still exports what Excalidraw imports.
   When `TOOLBAR_PATCH` no longer matches, find where the toolbar draws its shapes' buttons again, and try the
-  figures in a test vault: placing one with a click and a drag, typing its name, an arrow to it, and a narrow tab.
+  figures in a test vault: placing one with a click and a drag, typing its name, an arrow to it, the row under the
+  toolbar in a wide tab (and Excalidraw's hint under the row), and a narrow tab.
 - A change to the editor (`src/editor.tsx`, the figures) shows in the web version too: try it there as well
   (`npm run dev:web`, then reload `web/dist/index.html`).
 - Update the README when something a user sees changes.

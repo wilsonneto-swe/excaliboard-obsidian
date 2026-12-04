@@ -1,19 +1,24 @@
 /**
- * The system-design figures the toolbar offers next to Excalidraw's own shapes (figure-tools.tsx): a database, a
- * message, a queue, an event, a table, a user and a topic. This module builds a figure's elements from a box and the
- * editor's current style; it never touches the page or the scene.
+ * The system-design figures the toolbar offers next to Excalidraw's own shapes (figure-tools.tsx): a database and a
+ * table; a message, an event, a queue and a topic; a user, a phone and a browser; and for AI, a model, a neural
+ * network, an LLM, an agent and an agent loop. This module builds a figure's elements from a box and the editor's
+ * current style; it never touches the page or the scene.
  *  - PLAIN: a figure is Excalidraw's own elements (rectangles, an ellipse, lines and text) in one group, so a drawing
  *    that holds figures stays a plain Excalidraw file: excalidraw.com opens it and draws it the same, and editor.tsx
  *    CHECK accepts it.
  *  - BODY: every figure has a rectangle that arrows bind to: its outline where the figure is a box (the envelope, the
- *    queue, the table) and otherwise an invisible one (no stroke, no fill, opacity 0), which a new colour, fill or
- *    stroke for the whole figure leaves invisible. Lines can't take arrows or a label in Excalidraw, so a user drawn
- *    with lines alone would let arrows go. A database's body is the part under its lid, which is an ellipse: arrows
- *    from above bind to the lid, and the name is centred under it. A topic is a database on its side: its body is
- *    the part left of its end.
- *  - NAME: a database's or a topic's name is the label of its body, a table's the label of its header (its columns are
- *    the label of the box below). The other figures have their name under them, a centred text that grows downwards. A
- *    new figure is named after its kind ("Database"), which figure-tools.tsx selects for typing over.
+ *    queue, the table, the phone, the browser window, the model's square, the chip, the robot's head) and otherwise
+ *    an invisible one (no stroke, no fill, opacity 0), which a new colour, fill or stroke for the whole figure leaves
+ *    invisible. Lines can't take arrows or a label in Excalidraw, so a user drawn with lines alone would let arrows
+ *    go. A database's body is the part under its lid, which is an ellipse: arrows from above bind to the lid, and the
+ *    name is centred under it. A topic is a database on its side: its body is the part left of its end.
+ *  - DETAILS: what is drawn inside or on a body (a phone's screen, a browser's address bar, dots, eyes, stars, the
+ *    event's badge) is lines, closed where they are shapes, which arrows don't bind to: an arrow pointed at a phone
+ *    stops at the phone, not at its screen. A dot is filled with the stroke's colour; the event's badge and a
+ *    network's nodes with the canvas's, so that they hide what they sit on.
+ *  - NAME: a database's, a topic's or an LLM's name is the label of its body, a table's the label of its header (its
+ *    columns are the label of the box below). The other figures have their name under them, a centred text that grows
+ *    downwards. A new figure is named after its kind ("Database"), which figure-tools.tsx selects for typing over.
  *  - FIT: Excalidraw grows a box whose label doesn't fit it, which would leave the label outside the rest of a figure
  *    (a small database, a large font). The size Excalidraw gave such a box is what it needs: the figure's own layout
  *    is then grown until that box is as large (a database's lid grows with it, so its body gets only part of each
@@ -34,7 +39,22 @@ import type {
 } from '@excalidraw/excalidraw/element/types';
 
 /** The figures, in the toolbar's order. */
-export const FIGURE_KINDS = ['database', 'message', 'queue', 'event', 'table', 'user', 'topic'] as const;
+export const FIGURE_KINDS = [
+  'database',
+  'message',
+  'queue',
+  'event',
+  'table',
+  'user',
+  'topic',
+  'phone',
+  'browser',
+  'model',
+  'network',
+  'llm',
+  'agent',
+  'loop',
+] as const;
 export type FigureKind = (typeof FIGURE_KINDS)[number];
 export const isFigureKind = (value: unknown): value is FigureKind => FIGURE_KINDS.includes(value as FigureKind);
 
@@ -50,6 +70,8 @@ export interface FigureStyle {
   fontFamily: FontFamilyValues;
   fontSize: number;
   roundness: StrokeRoundness;
+  /** DETAILS: the canvas's colour, which fills what hides what it sits on. */
+  canvasColor: string;
 }
 
 /** A box on the canvas, in scene coordinates. */
@@ -75,10 +97,17 @@ export const FIGURES: Record<FigureKind, FigureSpec> = {
   database: { title: 'Database', width: 120, height: 140, minWidth: 40, minHeight: 40 },
   message: { title: 'Message', width: 80, height: 60, minWidth: 30, minHeight: 20 },
   queue: { title: 'Queue', width: 160, height: 60, minWidth: 60, minHeight: 20 },
-  event: { title: 'Event', width: 40, height: 60, minWidth: 20, minHeight: 30 },
+  event: { title: 'Event', width: 88, height: 66, minWidth: 40, minHeight: 30 },
   table: { title: 'Table', width: 200, height: 120, minWidth: 80, minHeight: 80 },
   user: { title: 'User', width: 40, height: 80, minWidth: 20, minHeight: 40 },
   topic: { title: 'Topic', width: 200, height: 60, minWidth: 60, minHeight: 30 },
+  phone: { title: 'Phone', width: 50, height: 88, minWidth: 20, minHeight: 36 },
+  browser: { title: 'Browser', width: 128, height: 88, minWidth: 48, minHeight: 36 },
+  model: { title: 'Model', width: 76, height: 76, minWidth: 30, minHeight: 30 },
+  network: { title: 'Neural net', width: 88, height: 80, minWidth: 36, minHeight: 32 },
+  llm: { title: 'LLM', width: 88, height: 88, minWidth: 40, minHeight: 40 },
+  agent: { title: 'Agent', width: 80, height: 70, minWidth: 32, minHeight: 28 },
+  loop: { title: 'Agent loop', width: 80, height: 80, minWidth: 32, minHeight: 32 },
 };
 
 /** NAME: the columns a new table lists. */
@@ -134,6 +163,39 @@ function arc(cx: number, cy: number, rx: number, ry: number, from: number, to: n
     return [round2(cx + rx * Math.cos(t)), round2(cy + ry * Math.sin(t))];
   });
 }
+
+/** DETAILS: points on a circle, closed: a dot, a node, the event's badge. */
+const circle = (cx: number, cy: number, r: number): Point[] => arc(cx, cy, r, r, 0, 2 * Math.PI);
+
+/** DETAILS: a four-pointed star (the sign of AI), closed. */
+function star(cx: number, cy: number, outer: number): Point[] {
+  const inner = outer * 0.3;
+  return Array.from({ length: 9 }, (_, i) => {
+    const r = i % 2 === 0 ? outer : inner;
+    const t = ((i * 45 - 90) * Math.PI) / 180;
+    return [round2(cx + r * Math.cos(t)), round2(cy + r * Math.sin(t))];
+  });
+}
+
+/** A lightning bolt in a 1 x 1 box, closed so that a fill fills it. */
+const BOLT: Point[] = [
+  [0.58, 0],
+  [0.04, 0.58],
+  [0.48, 0.58],
+  [0.4, 1],
+  [0.96, 0.4],
+  [0.52, 0.4],
+  [0.58, 0],
+];
+
+/** A rectangle's outline as points, closed: a detail drawn as a line (DETAILS). */
+const outline = (x: number, y: number, w: number, h: number): Point[] => [
+  [x, y],
+  [x + w, y],
+  [x + w, y + h],
+  [x, y + h],
+  [x, y],
+];
 
 /** The distance between the first two of `points`. */
 const firstGap = ([a, b]: Point[]): number => (a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : 0);
@@ -234,8 +296,11 @@ class Builder {
     });
   }
 
-  /** A line through `points` (relative to the box); `curved` draws a smooth curve through them, as Excalidraw does. */
-  line(role: string, points: Point[], curved = false): void {
+  /**
+   * A line through `points` (relative to the box); `curved` draws a smooth curve through them, as Excalidraw does.
+   * `fill` gives a closed line a solid fill of its own (DETAILS), rather than the figure's.
+   */
+  line(role: string, points: Point[], curved = false, fill?: string): void {
     const [x0, y0] = points[0] ?? [0, 0];
     const relative = points.map(([x, y]): Point => [round2(x - x0), round2(y - y0)]);
     const xs = relative.map(([x]) => x);
@@ -244,6 +309,7 @@ class Builder {
       type: 'line',
       ...this.common(role),
       ...this.stroke,
+      ...(fill ? { backgroundColor: fill, fillStyle: 'solid' as const } : {}),
       x: this.box.x + x0,
       y: this.box.y + y0,
       width: Math.max(...xs) - Math.min(...xs),
@@ -330,21 +396,22 @@ const DRAW: Record<FigureKind, (b: Builder, width: number, height: number) => vo
       ]);
     b.nameBelow(FIGURES.queue.title);
   },
-  // A lightning bolt, closed so that a fill fills it.
+  // A message that announces something happened: an envelope with a bolt on its corner, in a disc filled with the
+  // canvas's colour, which hides the corner under it (DETAILS).
   event(b, w, h) {
-    b.rectangle('body', { x: 0, y: 0, width: w, height: h }, { visible: false });
-    const bolt: Point[] = [
-      [0.58, 0],
-      [0.04, 0.58],
-      [0.48, 0.58],
-      [0.4, 1],
-      [0.96, 0.4],
-      [0.52, 0.4],
-      [0.58, 0],
-    ];
+    const d = Math.min(w, h) * 0.46;
+    const [ew, eh] = [w - d / 2, h - d / 2];
+    b.rectangle('body', { x: 0, y: 0, width: ew, height: eh }, { visible: true });
+    b.line('flap', [
+      [0, 0],
+      [ew / 2, eh * 0.5],
+      [ew, 0],
+    ]);
+    b.line('badge', circle(ew, eh, d / 2), true, b.style.canvasColor);
+    const [bw, bh] = [d * 0.42, d * 0.62];
     b.line(
       'bolt',
-      bolt.map(([x, y]) => [x * w, y * h]),
+      BOLT.map(([x, y]) => [ew - bw / 2 + x * bw, eh - bh / 2 + y * bh]),
     );
     b.nameBelow(FIGURES.event.title);
   },
@@ -411,6 +478,129 @@ const DRAW: Record<FigureKind, (b: Builder, width: number, height: number) => vo
       { x: 0, y: 0, width: w - 2 * rx, height: h },
       { visible: false, label: { text: FIGURES.topic.title } },
     );
+  },
+  // A smartphone: its body, its screen, the speaker and the home bar.
+  phone(b, w, h) {
+    b.rectangle('body', { x: 0, y: 0, width: w, height: h }, { visible: true, rounded: true });
+    b.line('screen', outline(w * 0.12, h * 0.14, w * 0.76, h * 0.7));
+    b.line('speaker', [
+      [w * 0.38, h * 0.07],
+      [w * 0.62, h * 0.07],
+    ]);
+    b.line('home', [
+      [w * 0.34, h * 0.92],
+      [w * 0.66, h * 0.92],
+    ]);
+    b.nameBelow(FIGURES.phone.title);
+  },
+  // A browser window: the window, its title bar with three dots, and its address bar.
+  browser(b, w, h) {
+    const bar = Math.min(h * 0.25, 22);
+    b.rectangle('body', { x: 0, y: 0, width: w, height: h }, { visible: true, rounded: true });
+    b.line('title-bar', [
+      [0, bar],
+      [w, bar],
+    ]);
+    const r = Math.min(bar * 0.14, 3);
+    for (const [i, x] of [w * 0.07, w * 0.14, w * 0.21].entries())
+      b.line(`dot-${i}`, circle(x, bar / 2, r), true, b.style.strokeColor);
+    b.line('address', outline(w * 0.3, bar * 0.28, w * 0.64, bar * 0.44));
+    b.nameBelow(FIGURES.browser.title);
+  },
+  // An AI model: a rounded square with a large star and a small one, the sign of AI.
+  model(b, w, h) {
+    const s = Math.min(w, h);
+    b.rectangle('body', { x: 0, y: 0, width: w, height: h }, { visible: true, rounded: true });
+    b.line('star', star(w * 0.45, h * 0.56, s * 0.32), false);
+    b.line('sparkle', star(w * 0.74, h * 0.25, s * 0.12), false);
+    b.nameBelow(FIGURES.model.title);
+  },
+  // A neural network: three layers of nodes, each joined to the next, the nodes filled with the canvas's colour over
+  // the lines that join them (DETAILS).
+  network(b, w, h) {
+    b.rectangle('body', { x: 0, y: 0, width: w, height: h }, { visible: false });
+    const r = Math.min(w, h) * 0.075;
+    const layer = (x: number, count: number): Point[] =>
+      Array.from({ length: count }, (_, i) => [x, r + ((h - 2 * r) * (i + 0.5)) / count]);
+    const layers = [layer(r, 3), layer(w / 2, 4), layer(w - r, 2)];
+    layers.slice(0, -1).forEach((from, l) =>
+      from.forEach((a, i) => layers[l + 1]?.forEach((z, j) => b.line(`edge-${l}-${i}-${j}`, [a, z]))),
+    );
+    layers.forEach((nodes, l) =>
+      nodes.forEach(([x, y], i) => b.line(`node-${l}-${i}`, circle(x, y, r), true, b.style.canvasColor)),
+    );
+    b.nameBelow(FIGURES.network.title);
+  },
+  // A chip with its name on it (an LLM), and three pins on each side.
+  llm(b, w, h) {
+    const [px, py] = [w * 0.125, h * 0.125];
+    b.rectangle(
+      'body',
+      { x: px, y: py, width: w - 2 * px, height: h - 2 * py },
+      { visible: true, rounded: true, label: { text: FIGURES.llm.title } },
+    );
+    for (const [i, t] of [0.3, 0.5, 0.7].entries()) {
+      b.line(`pin-top-${i}`, [
+        [w * t, 0],
+        [w * t, py],
+      ]);
+      b.line(`pin-bottom-${i}`, [
+        [w * t, h - py],
+        [w * t, h],
+      ]);
+      b.line(`pin-left-${i}`, [
+        [0, h * t],
+        [px, h * t],
+      ]);
+      b.line(`pin-right-${i}`, [
+        [w - px, h * t],
+        [w, h * t],
+      ]);
+    }
+  },
+  // An agent: a robot's head with an antenna, two eyes, a mouth and two ears.
+  agent(b, w, h) {
+    const top = h * 0.26;
+    const [ear, earH] = [w * 0.1, h * 0.26];
+    b.rectangle('body', { x: ear, y: top, width: w - 2 * ear, height: h - top }, { visible: true, rounded: true });
+    b.line('antenna', [
+      [w / 2, top],
+      [w / 2, h * 0.11],
+    ]);
+    const dot = Math.min(w, h) * 0.055;
+    b.line('antenna-tip', circle(w / 2, h * 0.11 - dot, dot), true, b.style.strokeColor);
+    const eye = Math.min(w, h) * 0.075;
+    const eyeY = top + (h - top) * 0.36;
+    b.line('eye-left', circle(w * 0.36, eyeY, eye), true, b.style.strokeColor);
+    b.line('eye-right', circle(w * 0.64, eyeY, eye), true, b.style.strokeColor);
+    b.line('mouth', [
+      [w * 0.38, top + (h - top) * 0.72],
+      [w * 0.62, top + (h - top) * 0.72],
+    ]);
+    const earY = top + (h - top) / 2 - earH / 2;
+    b.line('ear-left', outline(0, earY, ear, earH));
+    b.line('ear-right', outline(w - ear, earY, ear, earH));
+    b.nameBelow(FIGURES.agent.title);
+  },
+  // An agent loop: a star (the model) in a circle that goes round, with an arrowhead.
+  loop(b, w, h) {
+    b.rectangle('body', { x: 0, y: 0, width: w, height: h }, { visible: false });
+    const [cx, cy] = [w / 2, h / 2];
+    const [rx, ry] = [w * 0.45, h * 0.45];
+    const [from, to] = [(-50 * Math.PI) / 180, (240 * Math.PI) / 180];
+    b.line('circle', arc(cx, cy, rx, ry, from, to), true);
+    // The arrowhead at the circle's end, along its way round (clockwise).
+    const [ex, ey] = [cx + rx * Math.cos(to), cy + ry * Math.sin(to)];
+    const [dx, dy] = [-rx * Math.sin(to), ry * Math.cos(to)];
+    const length = Math.hypot(dx, dy);
+    const size = Math.min(w, h) * 0.14;
+    const head = (a: number): Point => [
+      ex - (size * (dx * Math.cos(a) - dy * Math.sin(a))) / length,
+      ey - (size * (dx * Math.sin(a) + dy * Math.cos(a))) / length,
+    ];
+    b.line('arrowhead', [head(0.55), [ex, ey], head(-0.55)]);
+    b.line('star', star(cx, cy, Math.min(w, h) * 0.22));
+    b.nameBelow(FIGURES.loop.title);
   },
 };
 

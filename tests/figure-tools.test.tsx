@@ -5,7 +5,15 @@ import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { AppState, PointerDownState } from '@excalidraw/excalidraw/types';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FigureTools, buttonsAfterDatabase, figureForKey, keysOf } from '../src/figure-tools';
+import {
+  FIGURE_GROUPS,
+  FigureTools,
+  figureForKey,
+  figuresInRow,
+  isPhoneLayout,
+  keysOf,
+  phoneButtons,
+} from '../src/figure-tools';
 import { FIGURE_KINDS } from '../src/figures';
 
 // jsdom has no canvas to measure text with: here a character is half as wide as its font is tall.
@@ -99,53 +107,69 @@ afterEach(() => {
 describe('TOOLBAR', () => {
   const markup = (node: unknown) => renderToStaticMarkup(<>{node}</>);
 
-  it("puts the database in the diamond's place and the message in the ellipse's, with their digits in the corner", () => {
-    const { tools } = setup();
-    const diamond = markup(tools.renderShape('diamond'));
-    expect(diamond).toContain('data-testid="toolbar-database"');
-    expect(diamond).toContain('title="Database — D or 3"');
-    expect(diamond).toContain('aria-keyshortcuts="D 3"');
-    expect(diamond).toContain('<span class="ToolIcon__keybinding">3</span>');
-    const ellipse = markup(tools.renderShape('ellipse'));
-    expect(ellipse).toContain('title="Message — M or 4"');
-    expect(ellipse).toContain('title="Queue — Shift+Q"');
-    expect(ellipse).toContain('<span class="ToolIcon__keybinding">U</span>');
-    const labels = [...ellipse.matchAll(/class="ToolIcon__keybinding">([^<]*)</g)].map(([, label]) => label);
-    expect(labels).toEqual(['4', 'U']); // a key with Shift is in the tooltip only
+  const ids = (node: unknown) => [...markup(node).matchAll(/data-testid="toolbar-([^"]+)"/g)].map(([, id]) => id);
+
+  it("puts all the figures in a row of their own under the toolbar, in four groups, in the diamond's place", () => {
+    const { tools } = setup({ width: 1400 });
+    const row = markup(tools.renderShape('diamond'));
+    expect(row).toContain('class="Island excaliboard-figures-row"');
+    expect(ids(tools.renderShape('diamond'))).toEqual(FIGURE_GROUPS.flat());
+    expect(FIGURE_GROUPS.map((group) => group.length)).toEqual([2, 4, 3, 5]);
+    expect(row.match(/App-toolbar__divider/g)).toHaveLength(3); // between the groups
+    expect(row).toContain('title="Database — D or 3"');
+    expect(row).toContain('aria-keyshortcuts="D 3"');
+    expect(row).toContain('title="Phone — Shift+M"');
+    expect(row).toContain('title="Agent loop — Shift+O"');
+    const labels = [...row.matchAll(/class="ToolIcon__keybinding">([^<]*)</g)].map(([, label]) => label);
+    expect(labels).toEqual(['3', '4', 'U', 'B', 'N']); // a key with Shift is in the tooltip only
+    expect(tools.renderShape('ellipse')).toBeNull(); // its place stays empty
     for (const shape of ['selection', 'rectangle', 'arrow', 'line', 'freedraw', 'text', 'image', 'eraser'])
       expect(tools.renderShape(shape), shape).toBeUndefined(); // Excalidraw draws its own
   });
 
-  it('follows the message with the queue, the event, the table, the user and the topic, when it has room for them', () => {
-    const { tools } = setup({ width: 1200 });
-    const ellipse = markup(tools.renderShape('ellipse'));
-    const testIds = [...ellipse.matchAll(/data-testid="([^"]+)"/g)].map(([, id]) => id);
-    expect(testIds).toEqual(FIGURE_KINDS.slice(1).map((kind) => `toolbar-${kind}`));
+  it("folds the figures the row has no room for into its last button's menu, drawn like Excalidraw's \"More tools\"", () => {
+    const shown = (width: number) => ids(setup({ width }).tools.renderShape('diamond'));
+    expect(shown(1000)).toEqual([...FIGURE_GROUPS.flat().slice(0, 11), 'more-figures']);
+    expect(shown(800)).toEqual(['database', 'table', 'message', 'event', 'queue', 'topic', 'more-figures']);
+    expect(markup(setup({ width: 800 }).tools.renderShape('diamond'))).toContain('App-toolbar__extra-tools-trigger');
+    // The row stays clear of the panel Excalidraw opens on the left of a selection.
+    expect([1400, 1075, 1074, 1000, 800, 730].map(figuresInRow)).toEqual([14, 14, 12, 11, 6, 5]);
   });
 
-  it('puts them in one menu, drawn like Excalidraw\'s "More tools", when the toolbar has no room for them', () => {
-    const ids = (width: number) => [
-      ...markup(setup({ width }).tools.renderShape('ellipse')).matchAll(/data-testid="toolbar-([^"]+)"/g),
-    ];
-    expect(ids(900).map(([, id]) => id)).toEqual(['message', 'more-figures']);
-    expect(ids(760).map(([, id]) => id)).toEqual(['more-figures']); // the message too: Excalidraw's own width
-    expect(markup(setup({ width: 900 }).tools.renderShape('ellipse'))).toContain('App-toolbar__extra-tools-trigger');
+  it("shows on the menu's button the figure in use when it is one of its figures, or else that it holds more", () => {
+    const { tools, state } = setup({ width: 800 });
+    const button = () => /<button[^>]*more-figures[^>]*>([\s\S]*?)<\/button>/.exec(markup(tools.renderShape('diamond')))?.[1];
+    const more = button();
+    state.activeTool = { type: 'custom', customType: 'loop', locked: false, lastActiveTool: null };
+    const loop = button();
+    expect(loop).not.toBe(more);
+    expect(markup(tools.renderShape('diamond'))).toContain('App-toolbar__extra-tools-trigger--selected');
+    state.activeTool = { type: 'custom', customType: 'table', locked: false, lastActiveTool: null }; // in the row
+    expect(button()).toBe(more);
   });
 
-  it("gives the figures after the database the buttons Excalidraw's desktop and phone layouts have room for", () => {
-    const at = (width: number, height = 800) => buttonsAfterDatabase(width, height);
-    // The desktop layout: Excalidraw's menu, its toolbar and its library button share one row.
-    expect([at(1200), at(980), at(979), at(800), at(799), at(730)]).toEqual([6, 6, 1, 1, 0, 0]);
-    // The phone layout, narrower than 730 px or lower than 500: the toolbar has a row of its own.
-    expect([at(729), at(670), at(669), at(490), at(489), at(360)]).toEqual([6, 6, 1, 1, 0, 0]);
-    expect(at(900, 480)).toBe(6);
+  it("puts the database and the message in the diamond's and the ellipse's places in the phone layout, and the rest in a menu", () => {
+    const phone = setup({ width: 600 }).tools;
+    expect(ids(phone.renderShape('diamond'))).toEqual(['database']);
+    expect(ids(phone.renderShape('ellipse'))).toEqual(['message', 'more-figures']);
+    expect(ids(setup({ width: 400 }).tools.renderShape('ellipse'))).toEqual(['more-figures']);
+    expect([phoneButtons(490), phoneButtons(489)]).toEqual([['message'], []]);
+    // Excalidraw's phone layout: narrower than 730 px, or lower than 500 px and narrower than 1000.
+    expect([isPhoneLayout(729, 800), isPhoneLayout(730, 800), isPhoneLayout(999, 499), isPhoneLayout(1000, 499)]).toEqual([
+      true,
+      false,
+      true,
+      false,
+    ]);
   });
 
   it("gives each editor's buttons a radio group of their own, so that two open drawings don't untick each other", () => {
     const group = (node: unknown) => /name="([^"]+)"/.exec(markup(node))?.[1];
     const [first, second] = [setup().tools, setup().tools];
-    expect(group(first.renderShape('diamond'))).toBe(group(first.renderShape('ellipse')));
+    expect(group(first.renderShape('diamond'))).toBeDefined();
     expect(group(first.renderShape('diamond'))).not.toBe(group(second.renderShape('diamond')));
+    const phone = setup({ width: 600 }).tools;
+    expect(group(phone.renderShape('diamond'))).toBe(group(phone.renderShape('ellipse')));
   });
 
   it('shows the figure in use as the selected tool', () => {
@@ -168,6 +192,13 @@ describe('TOOLBAR', () => {
       [{ key: 'T', shiftKey: true }, 'table'],
       [{ key: 'u' }, 'user'],
       [{ key: 'P', shiftKey: true }, 'topic'],
+      [{ key: 'M', shiftKey: true }, 'phone'],
+      [{ key: 'b' }, 'browser'],
+      [{ key: 'I', shiftKey: true }, 'model'],
+      [{ key: 'n' }, 'network'],
+      [{ key: 'L', shiftKey: true }, 'llm'],
+      [{ key: 'A', shiftKey: true }, 'agent'],
+      [{ key: 'O', shiftKey: true }, 'loop'],
       [{ key: '3', shiftKey: true }, 'database'], // a French keyboard types its digits with Shift
       [{ key: 'U' }, 'user'], // with Caps Lock on
       [{ key: 'q', shiftKey: true }, 'queue'], // with Caps Lock on, and Shift
@@ -180,7 +211,7 @@ describe('TOOLBAR', () => {
     expect(api.setCursor).toHaveBeenCalledWith('crosshair');
   });
 
-  it('leaves Excalidraw its own keys: Q, E, T, P and O alone, Shift with D, M or U, and keys with Cmd, Ctrl or Alt', () => {
+  it('leaves Excalidraw its own keys: Q, E, T, P, O, L, A and I alone, Shift with D or U, and keys with Cmd, Ctrl or Alt', () => {
     const { tools, api } = setup();
     for (const init of [
       { key: 'q' }, // locks the tool
@@ -188,8 +219,13 @@ describe('TOOLBAR', () => {
       { key: 't' }, // the text
       { key: 'p' }, // the pencil
       { key: 'o' }, // the ellipse, which has no button
+      { key: 'l' }, // the line
+      { key: 'a' }, // the arrow
+      { key: 'i' }, // the eyedropper
       { key: '5' },
       { key: 'D', shiftKey: true },
+      { key: 'U', shiftKey: true },
+      { key: 'L', shiftKey: true, ctrlKey: true }, // Excalidraw locks the selection
       { key: '#', shiftKey: true }, // Shift+3 on a US keyboard: Excalidraw's zoom to the selection
       { key: '3', metaKey: true },
       { key: 'd', ctrlKey: true },
@@ -200,12 +236,30 @@ describe('TOOLBAR', () => {
   });
 
   it("gives every figure its own keys, written as Excalidraw writes a tool's", () => {
-    expect(FIGURE_KINDS.map(keysOf)).toEqual(['D or 3', 'M or 4', 'Shift+Q', 'Shift+E', 'Shift+T', 'U', 'Shift+P']);
-    for (const key of ['3', '4', 'd', 'm', 'u'])
-      expect(
-        FIGURE_KINDS.filter((kind) => figureForKey(key, false) === kind),
-        key,
-      ).toHaveLength(1);
+    expect(FIGURE_KINDS.map(keysOf)).toEqual([
+      'D or 3',
+      'M or 4',
+      'Shift+Q',
+      'Shift+E',
+      'Shift+T',
+      'U',
+      'Shift+P',
+      'Shift+M',
+      'B',
+      'Shift+I',
+      'N',
+      'Shift+L',
+      'Shift+A',
+      'Shift+O',
+    ]);
+    // No two figures share a key, and each key selects its figure.
+    const keys = FIGURE_KINDS.map(keysOf).flatMap((keys) => keys.split(' or '));
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const kind of FIGURE_KINDS)
+      for (const key of keysOf(kind).split(' or ')) {
+        const shift = key.startsWith('Shift+');
+        expect(figureForKey(shift ? key.slice('Shift+'.length) : key.toLowerCase(), shift), key).toBe(kind);
+      }
   });
 
   it('leaves 3 and 4 to Excalidraw in view mode, and while a shape is drawn, a text typed or a dialog open', () => {

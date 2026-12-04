@@ -64,6 +64,24 @@
   margin-top: 0.375rem;
   z-index: 1;
 }
+.excaliboard-view .excaliboard-more-figures__menu .dropdown-menu-item__shortcut {
+  white-space: nowrap;
+}
+
+/* FIGURES (figure-tools.tsx TOOLBAR): in the desktop layout, the figures' row is an island under the toolbar, where
+   Excalidraw shows its hint, centred on it; the hint goes under the row (8 px, the row's 2.75rem, 8 px). The row's
+   selector outweighs Excalidraw's for an island, which makes it relative. */
+.excaliboard-view .excalidraw .Island.excaliboard-figures-row {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-top: 0.5rem;
+  transform: translateX(-50%);
+  width: max-content;
+}
+.excaliboard-view .App-toolbar:has(.excaliboard-figures-row) .HintViewer {
+  margin-top: 3.75rem;
+}
 
 /* NO-NETWORK: "Publish" in the library's menu would upload the selected items to Excalidraw's library service (the
    build also makes that upload fail). In 0.18.1 that item carries this test id: an Excalidraw slip, as the item that
