@@ -269,11 +269,18 @@ describe('FIT', () => {
     expect(body.y + body.height).toBeCloseTo(bounds(outline).bottom, 0);
   });
 
-  it('grows an LLM too small for its name, so the name stays on the chip', () => {
-    const { elements } = build('llm', { x: 0, y: 0, width: 40, height: 40 }, { ...STYLE, fontSize: 36 });
-    const [chip, label] = elements as [ExcalidrawElement, ExcalidrawElement];
+  it('grows an LLM too small for its name, so the name stays on the chip and the chip inside its pins', () => {
+    // At 80 px, one letter (40 px here) is wider than the chip's 30 px: Excalidraw widens the chip, not only taller.
+    const { elements } = build('llm', { x: 0, y: 0, width: 40, height: 40 }, { ...STYLE, fontSize: 80 });
+    const [chip, label, ...pins] = elements as [ExcalidrawElement, ExcalidrawElement, ...ExcalidrawElement[]];
     expect(label.y + label.height).toBeLessThanOrEqual(chip.y + chip.height + 0.01);
+    expect(label.x + label.width).toBeLessThanOrEqual(chip.x + chip.width + 0.01);
     expect(chip.height).toBeGreaterThan(30);
+    // The pins on the right start where the chip ends, and those on the left end where it starts.
+    const right = pins.filter((_, i) => i % 4 === 3);
+    const left = pins.filter((_, i) => i % 4 === 2);
+    for (const pin of right) expect(pin.x).toBeCloseTo(chip.x + chip.width, 1);
+    for (const pin of left) expect(pin.x + pin.width).toBeCloseTo(chip.x, 1);
   });
 
   it("gives a narrow table's header the lines its name needs, with the columns right under it", () => {

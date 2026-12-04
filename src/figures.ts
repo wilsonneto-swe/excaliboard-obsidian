@@ -23,7 +23,7 @@
  *  - FIT: Excalidraw grows a box whose label doesn't fit it, which would leave the label outside the rest of a figure
  *    (a small database, a large font). The size Excalidraw gave such a box is what it needs: the figure's own layout
  *    is then grown until that box is as large (a database's lid grows with it, so its body gets only part of each
- *    pixel), and the figure is built again at that size.
+ *    pixel of height; an LLM's chip is three quarters of its width), and the figure is built again at that size.
  *  - STYLE: a new figure takes the editor's current stroke, fill, sloppiness, opacity and font, as a new rectangle does.
  *  - STABLE: a figure being dragged to size is built again for each box with the same seeds, so its hand-drawn
  *    strokes don't change while it grows. Its elements get new ids each time: Excalidraw remembers the height a box
@@ -647,14 +647,23 @@ export function buildFigure(kind: FigureKind, box: Box, style: FigureStyle, seed
     const fits =
       need.body <= builder.size('body', 'height') + 0.5 && need.columns <= builder.size('columns', 'height') + 0.5;
     if ((fits && wider < 0.5) || attempt === 3) return finish(builder, converted, box);
-    ({ fitted, headerExtra } = grow(
-      kind,
-      { ...fitted, width: fitted.width + Math.max(0, wider) },
-      style,
-      headerExtra,
-      need,
-    ));
+    const widen = Math.max(0, wider) / widthShare(kind, fitted, style, headerExtra);
+    ({ fitted, headerExtra } = grow(kind, { ...fitted, width: fitted.width + widen }, style, headerExtra, need));
   }
+}
+
+/**
+ * FIT: how much of each pixel added to the box's width its labelled boxes (the body, a table's columns) get, by the
+ * figure's layout: all of it but for an LLM, whose chip is three quarters of its width.
+ */
+function widthShare(kind: FigureKind, box: Box, style: FigureStyle, headerExtra: number): number {
+  const seeds = new FigureSeeds();
+  const widthAt = (width: number): number => {
+    const plan = new Builder({ ...box, width }, style, seeds, headerExtra);
+    DRAW[kind](plan, width, box.height);
+    return Math.max(plan.size('body', 'width'), plan.size('columns', 'width'));
+  };
+  return Math.max(0.05, (widthAt(box.width + 100) - widthAt(box.width)) / 100);
 }
 
 /**
