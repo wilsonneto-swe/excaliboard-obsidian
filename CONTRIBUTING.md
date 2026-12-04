@@ -75,12 +75,17 @@ and Excalidraw gets touch.
   - `editor.tsx`: React and Excalidraw, which run only when the first drawing opens.
   - `scene.ts`: reading, writing and fingerprinting a drawing file.
   - `figures.ts`: the system-design figures, built from Excalidraw's own elements. `figure-tools.tsx`: their buttons
-    (by mode, `modes.ts`: in the toolbar or a row of their own under it, with a menu of the others and the mode's
-    menu at the toolbar's end; in the phone layout, one menu for all but two), their keys, and placing
-    and naming a figure. A new figure needs its kind and size (`FIGURE_KINDS`, `FIGURES`) and its drawing (`DRAW`) in
-    `figures.ts`; its key, its icon and its group (`SHORTCUTS`, `ICONS`, `FIGURE_GROUPS`) in `figure-tools.tsx`; its
-    key in the README's Keys and in the web version's welcome drawing (`web/welcome.excalidraw`, whose test checks
-    it). Draw what is inside a figure as lines, which arrows don't bind to: only its body takes arrows.
+    (the mode's main figures in the toolbar, and a menu of the others at its end), their keys, and placing and naming
+    a figure. A new figure needs its kind and size (`FIGURE_KINDS`, `FIGURES`) and its drawing (`DRAW`) in
+    `figures.ts`; its key and its icon (`SHORTCUTS`, `ICONS`) in `figure-tools.tsx`; its place in a mode
+    (`modes.ts`: among the mode's figures, and in its bar if it is a main one); its key in the README's Keys and in
+    the web version's welcome drawing (`web/welcome.excalidraw`, whose test checks it). Draw what is inside a figure
+    as lines, which arrows don't bind to: only its body takes arrows.
+  - `modes.ts`: the kinds of drawing the toolbar is made for, System design so far. A new one (UI/UX, say) is an
+    entry there: its title, its figures in the order of the menu, and its main ones for the toolbar. The menu lists a
+    mode's own figures first, then the other modes', each under its mode's title; with two modes or more, the toolbar
+    ends with a button that switches them, and the settings have a dropdown (`tests/modes.test.tsx` tries this with a
+    second mode).
   - `view-state.ts`: scroll and zoom per drawing. `settings.ts`: the settings tab. `constants.ts`: every name,
     from `manifest.json`.
 - `tests/`: vitest. `tests/obsidian-mock.ts` is a stand-in for Obsidian whose `TextFileView` behaves as Obsidian 1.15's
@@ -127,8 +132,8 @@ Pull requests are reviewed here and ship with the next release.
   every way the new version could go online (fetch, picture and iframe sources, CSS url() built from drawing data,
   uploads) and update the patches. Check that `stubs/mermaid-to-excalidraw` still exports what Excalidraw imports.
   When `TOOLBAR_PATCH` no longer matches, find where the toolbar draws its shapes' buttons again, and try the
-  figures in a test vault: placing one with a click and a drag, typing its name, an arrow to it, the row under the
-  toolbar in a wide tab (and Excalidraw's hint under the row), and a narrow tab.
+  figures in a test vault: placing one with a click and a drag, typing its name, an arrow to it, the menu of the other
+  figures at the toolbar's end in a wide tab, and a narrow tab.
 - A change to the editor (`src/editor.tsx`, the figures) shows in the web version too: try it there as well
   (`npm run dev:web`, then reload `web/dist/index.html`).
 - Update the README when something a user sees changes.

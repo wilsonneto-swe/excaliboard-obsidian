@@ -67,15 +67,14 @@
 .excaliboard-view .excaliboard-more-figures__menu .dropdown-menu-item__shortcut {
   white-space: nowrap;
 }
-/* TOOLBAR, MODES (figure-tools.tsx): the desktop layout's toolbar ends with three menus: the figures without a button,
-   Excalidraw's "More tools" (its button, in the toolbar itself), and the mode. Excalidraw's toolbar is a grid, which
-   places its items in their order: the figures' menus are drawn in the diamond's place, and go to the end. Their menus
-   open under them, on their right edge, as Excalidraw's. */
+/* TOOLBAR, MODES (figure-tools.tsx): the desktop layout's toolbar ends with the menu of the figures without a button,
+   Excalidraw's "More tools" (its button, in the toolbar itself) and, when there are modes to switch, their menu.
+   Excalidraw's toolbar is a grid, which places its items in their order: the figures' menus are drawn in the
+   diamond's place, and go to the end. Their menus open under them, on their right edge, as Excalidraw's. */
 .excaliboard-view .excalidraw .App-toolbar .Stack_horizontal > .excaliboard-more-figures--end {
   order: 1;
 }
-.excaliboard-view .excalidraw .App-toolbar .Stack_horizontal:has(> .excaliboard-mode)
-  > .App-toolbar__extra-tools-trigger {
+.excaliboard-view .excalidraw .App-toolbar .Stack_horizontal > .App-toolbar__extra-tools-trigger {
   order: 2;
 }
 .excaliboard-view .excalidraw .App-toolbar .Stack_horizontal > .excaliboard-mode {
@@ -86,27 +85,12 @@
   left: auto;
   right: 0;
 }
-/* MODES: the line between the figures and the modes in the phone layout's menu, as Excalidraw draws its menus'
-   separators. */
+/* TOOLBAR, MODES: the line between the figures of two modes, and before the modes in the phone layout's menu, as
+   Excalidraw draws its menus' separators. */
 .excaliboard-view .excaliboard-more-figures__separator {
   height: 1px;
   margin: 0.5rem 0;
   background-color: var(--default-border-color);
-}
-
-/* FIGURES (figure-tools.tsx TOOLBAR): in the desktop layout, the figures' row is an island under the toolbar, where
-   Excalidraw shows its hint, centred on it; the hint goes under the row (8 px, the row's 2.75rem, 8 px). The row's
-   selector outweighs Excalidraw's for an island, which makes it relative. */
-.excaliboard-view .excalidraw .Island.excaliboard-figures-row {
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  margin-top: 0.5rem;
-  transform: translateX(-50%);
-  width: max-content;
-}
-.excaliboard-view .App-toolbar:has(.excaliboard-figures-row) .HintViewer {
-  margin-top: 3.75rem;
 }
 
 /* NO-NETWORK: "Publish" in the library's menu would upload the selected items to Excalidraw's library service (the

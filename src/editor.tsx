@@ -76,9 +76,9 @@ export interface EditorProps {
   children?: ReactNode;
   /** The name of a host's sidebar (see children) to show open from the start. */
   openSidebar?: string;
-  /** MODES (modes.ts): what the toolbar shows, as the host keeps it for the user; System design (simple) without. */
+  /** MODES (modes.ts): what the toolbar shows, as the host keeps it for the user; System design without. */
   toolbarMode?: ToolbarMode;
-  /** MODES: the user picked another mode in the toolbar's menu, which the host keeps (the toolbar shows it already). */
+  /** MODES: the user picked another mode in the toolbar, which the host keeps (the toolbar shows it already). */
   onToolbarModeChange?: (mode: ToolbarMode) => void;
 }
 
@@ -188,9 +188,9 @@ function freeArea(container: HTMLElement): { top: number; right: number; bottom:
   const box = container.getBoundingClientRect();
   const middle = box.top + box.height / 2;
   let [top, bottom] = [0, 0];
-  // The toolbar and the figures' row under it (figure-tools.tsx), and the desktop layout's zoom, undo and redo. (The
-  // phone layout's .App-bottom-bar is no bar: it is as tall as the canvas, with the toolbar at its foot.)
-  for (const bar of container.querySelectorAll('.App-toolbar, .excaliboard-figures-row, .layer-ui__wrapper__footer-left')) {
+  // The toolbar, and the desktop layout's zoom, undo and redo. (The phone layout's .App-bottom-bar is no bar: it is as
+  // tall as the canvas, with the toolbar at its foot.)
+  for (const bar of container.querySelectorAll('.App-toolbar, .layer-ui__wrapper__footer-left')) {
     const { top: barTop, bottom: barBottom, height } = bar.getBoundingClientRect();
     if (!height) continue;
     if (barTop + height / 2 < middle) top = Math.max(top, barBottom - box.top);

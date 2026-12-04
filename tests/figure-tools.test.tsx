@@ -8,18 +8,22 @@ import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  FIGURE_GROUPS,
   FigureTools,
   figureForKey,
   figuresInBar,
-  figuresInRow,
   isPhoneLayout,
   keysOf,
-  kindsOf,
-  phoneButtons,
+  menuOf,
+  phoneFigures,
   roomOf,
 } from '../src/figure-tools';
-import { DEFAULT_TOOLBAR_MODE, TOOLBAR_MODES, isToolbarMode, type ToolbarMode } from '../src/modes';
+import {
+  DEFAULT_TOOLBAR_MODE,
+  TOOLBAR_MODES,
+  TOOLBAR_MODE_IDS,
+  isToolbarMode,
+  type ToolbarMode,
+} from '../src/modes';
 import { FIGURE_KINDS } from '../src/figures';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -122,95 +126,11 @@ describe('TOOLBAR', () => {
 
   const ids = (node: unknown) => [...markup(node).matchAll(/data-testid="toolbar-([^"]+)"/g)].map(([, id]) => id);
 
-  it("puts all the figures in a row of their own under the toolbar, in four groups, in the diamond's place", () => {
-    const { tools } = setup({ width: 1400, mode: 'system-design' });
-    const row = markup(tools.renderShape('diamond'));
-    expect(row).toContain('class="Island excaliboard-figures-row"');
-    // The rectangle first; then, at the toolbar's end (styles.css), the mode's menu. Every figure has room.
-    expect(ids(tools.renderShape('diamond'))).toEqual(['rectangle', ...FIGURE_GROUPS.flat(), 'mode']);
-    expect(row).toContain('class="excaliboard-more-figures excaliboard-mode"');
-    expect(FIGURE_GROUPS.map((group) => group.length)).toEqual([2, 5, 3, 5]);
-    expect(row.match(/App-toolbar__divider/g)).toHaveLength(3); // between the groups
-    expect(row).toContain('title="Database — D or 3"');
-    expect(row).toContain('aria-keyshortcuts="D 3"');
-    expect(row).toContain('title="Phone — Shift+M"');
-    expect(row).toContain('title="Agent loop — Shift+O"');
-    const labels = [...row.matchAll(/class="ToolIcon__keybinding">([^<]*)</g)].map(([, label]) => label);
-    expect(labels).toEqual(['2', '3', '4', 'U', 'B', 'N']); // a key with Shift is in the tooltip only
-    expect(row).toContain('title="Rectangle — R or 2"');
-    expect(tools.renderShape('ellipse')).toBeNull(); // its place stays empty
-    expect(tools.renderShape('rectangle')).toBeNull(); // in the row now
-    for (const shape of ['selection', 'arrow', 'line', 'freedraw', 'text', 'image', 'eraser'])
-      expect(tools.renderShape(shape), shape).toBeUndefined(); // Excalidraw draws its own
-  });
-
-  it("folds the figures the row has no room for into its last button's menu, drawn like Excalidraw's \"More tools\"", () => {
-    const shown = (width: number) => ids(setup({ width, mode: 'system-design' }).tools.renderShape('diamond'));
-    expect(shown(1000)).toEqual(['rectangle', ...FIGURE_GROUPS.flat().slice(0, 10), 'more-figures', 'mode']);
-    expect(shown(800)).toEqual(['rectangle', 'database', 'table', 'message', 'event', 'queue', 'more-figures', 'mode']);
-    expect(markup(setup({ width: 800, mode: 'system-design' }).tools.renderShape('diamond'))).toContain(
-      'title="More figures: Topic, Stream, User, Phone, Browser, Model, Neural net, LLM, Agent, Agent loop"',
-    );
-    expect(figuresInRow(2000)).toBe(FIGURE_GROUPS.flat().length);
-    expect(markup(setup({ width: 800, mode: 'system-design' }).tools.renderShape('diamond'))).toContain(
-      'App-toolbar__extra-tools-trigger',
-    );
-    // The row stays clear of the panel Excalidraw opens on the left of a selection.
-    expect([1400, 1155, 1154, 1000, 800, 730].map(figuresInRow)).toEqual([15, 15, 13, 10, 5, 4]);
-  });
-
-  it("shows on the menu's button the figure in use when it is one of its figures, or else that it holds more", () => {
-    const { tools, state } = setup({ width: 800, mode: 'system-design' });
-    const button = () => /<button[^>]*more-figures[^>]*>([\s\S]*?)<\/button>/.exec(markup(tools.renderShape('diamond')))?.[1];
-    const more = button();
-    state.activeTool = { type: 'custom', customType: 'loop', locked: false, lastActiveTool: null };
-    const loop = button();
-    expect(loop).not.toBe(more);
-    expect(markup(tools.renderShape('diamond'))).toContain('App-toolbar__extra-tools-trigger--selected');
-    state.activeTool = { type: 'custom', customType: 'table', locked: false, lastActiveTool: null }; // in the row
-    expect(button()).toBe(more);
-  });
-
-  it("MODES: shows a figure picked by its key on the menu's button, selected, when the mode gives it no button", () => {
-    const { tools, state } = setup({ width: 1400 }); // System design (simple): no table
-    const trigger = () => /<button[^>]*more-figures[^>]*>/.exec(markup(tools.renderShape('diamond')))?.[0] ?? '';
-    expect(trigger()).not.toContain('--selected');
-    expect(tools.onKeyDown(new KeyboardEvent('keydown', { key: 'T', shiftKey: true }))).toBe(true);
-    expect(state.activeTool).toMatchObject({ type: 'custom', customType: 'table' });
-    expect(trigger()).toContain('App-toolbar__extra-tools-trigger--selected');
-    expect(trigger()).toContain('title="More figures: Table, Stream, Model, Neural net, Agent loop"');
-    state.activeTool = { type: 'custom', customType: 'database', locked: false, lastActiveTool: null }; // a button
-    expect(trigger()).not.toContain('--selected');
-  });
-
-  it("puts the database and the message in the diamond's and the ellipse's places in the phone layout, and the rest in a menu", () => {
-    const phone = setup({ width: 600 }).tools;
-    expect(phone.renderShape('rectangle')).toBeUndefined(); // Excalidraw's own, in its toolbar
-    expect(ids(phone.renderShape('diamond'))).toEqual(['database']);
-    expect(ids(phone.renderShape('ellipse'))).toEqual(['message', 'more-figures']);
-    expect(ids(setup({ width: 400 }).tools.renderShape('ellipse'))).toEqual(['more-figures']);
-    // One menu, in its place, for every other figure and the modes: no room for three at the toolbar's end.
-    const menu = markup(phone.renderShape('ellipse'));
-    expect(menu).toContain(
-      'title="More figures: Table, Event, Queue, Topic, Stream, User, Phone, Browser, Model, Neural net, LLM, Agent, ' +
-        'Agent loop. Mode: System design (simple)"',
-    );
-    expect(menu).not.toContain('excaliboard-more-figures--end');
-    expect([phoneButtons(490), phoneButtons(489)]).toEqual([['message'], []]);
-    // Excalidraw's phone layout: narrower than 730 px, or lower than 500 px and narrower than 1000.
-    expect([isPhoneLayout(729, 800), isPhoneLayout(730, 800), isPhoneLayout(999, 499), isPhoneLayout(1000, 499)]).toEqual([
-      true,
-      false,
-      true,
-      false,
-    ]);
-  });
-
-  it("MODES: starts in System design (simple): its figures after the rectangle, menus at the toolbar's end", () => {
-    expect(DEFAULT_TOOLBAR_MODE).toBe('system-design-simple');
+  it("puts System design's main figures after the rectangle, in the diamond's place, drawn as Excalidraw draws its own", () => {
+    expect(DEFAULT_TOOLBAR_MODE).toBe('system-design');
     const { tools } = setup({ width: 1400 });
-    expect(tools.mode).toBe('system-design-simple');
-    expect(tools.renderShape('rectangle')).toBeUndefined(); // Excalidraw's own, in its place
+    expect(tools.mode).toBe('system-design');
+    const bar = markup(tools.renderShape('diamond'));
     expect(ids(tools.renderShape('diamond'))).toEqual([
       'database',
       'message',
@@ -223,97 +143,106 @@ describe('TOOLBAR', () => {
       'llm',
       'agent',
       'more-figures',
-      'mode',
     ]);
-    expect(tools.renderShape('ellipse')).toBeNull();
-    const bar = markup(tools.renderShape('diamond'));
-    expect(bar).not.toContain('excaliboard-figures-row');
-    // The figures too specific for it have buttons in the full mode only; here, they are in the figures' menu, which
-    // goes before Excalidraw's "More tools", and the mode's after it (styles.css).
-    const left = FIGURE_GROUPS.flat().filter((kind) => !kindsOf('system-design-simple').includes(kind));
-    expect(left).toEqual(['table', 'stream', 'model', 'network', 'loop']);
-    expect(bar).toContain('class="excaliboard-more-figures excaliboard-more-figures--end"');
-    expect(bar).toContain('title="More figures: Table, Stream, Model, Neural net, Agent loop"');
-    expect(bar).toContain('class="excaliboard-more-figures excaliboard-mode"');
-    expect(bar).toContain('title="Mode: System design (simple)"');
+    expect(bar).toContain('title="Database — D or 3"');
+    expect(bar).toContain('aria-keyshortcuts="D 3"');
+    expect(bar).toContain('title="Phone — Shift+M"');
+    const labels = [...bar.matchAll(/class="ToolIcon__keybinding">([^<]*)</g)].map(([, label]) => label);
+    expect(labels).toEqual(['3', '4', 'U', 'B']); // a key with Shift is in the tooltip only
+    expect(tools.renderShape('ellipse')).toBeNull(); // its place stays empty
+    for (const shape of ['selection', 'rectangle', 'arrow', 'line', 'freedraw', 'text', 'image', 'eraser'])
+      expect(tools.renderShape(shape), shape).toBeUndefined(); // Excalidraw draws its own
   });
 
-  it('MODES: folds what the bar has no room for into the menu; an open sidebar takes room', () => {
-    const menus = ['more-figures', 'mode'];
-    const inBar = (width: number, extra: Record<string, unknown> = {}) =>
-      ids(setup({ width, ...extra }).tools.renderShape('diamond')).filter((id) => !menus.includes(id)).length;
-    expect([1400, 1280, 1279, 1000, 880, 879].map((width) => figuresInBar(width, 10))).toEqual([10, 10, 9, 3, 0, 0]);
-    expect(inBar(1000)).toBe(3);
-    // The figures' menu has the mode's figures the bar has no room for too, in their groups' order.
-    expect(markup(setup({ width: 1000 }).tools.renderShape('diamond'))).toContain(
-      'title="More figures: Table, Queue, Topic, Stream, User, Phone, Browser, Model, Neural net, LLM, Agent, ' +
-        'Agent loop"',
-    );
-    expect(inBar(1100)).toBe(5);
-    expect(inBar(1100, { openSidebar: { name: 'boards' } })).toBe(0);
-    expect(roomOf({ width: 1400, openSidebar: { name: 'library' } })).toBe(1098);
-    expect(roomOf({ width: 1400, openSidebar: null })).toBe(1400);
-    // In the full mode's row too.
-    const row = (extra: Record<string, unknown>) =>
-      ids(setup({ width: 1400, mode: 'system-design', ...extra }).tools.renderShape('diamond')).length;
-    expect(row({ openSidebar: { name: 'boards' } })).toBeLessThan(row({}));
-  });
-
-  it('MODES: switches the toolbar to the mode picked, which the host keeps', () => {
+  it('ends the toolbar with the menu of every other figure, drawn like Excalidraw\'s "More tools", before it', () => {
     const { tools } = setup({ width: 1400 });
-    const changed: ToolbarMode[] = [];
-    tools.onModeChange = (mode) => changed.push(mode);
-    tools.changeMode('system-design');
-    expect(changed).toEqual(['system-design']);
-    expect(tools.mode).toBe('system-design');
-    expect(markup(tools.renderShape('diamond'))).toContain('excaliboard-figures-row');
-    expect(tools.renderShape('rectangle')).toBeNull(); // in the row now
-    tools.changeMode('system-design');
-    expect(changed).toEqual(['system-design']); // the mode in use: nothing to do
-    expect(Object.keys(TOOLBAR_MODES)).toEqual(['system-design-simple', 'system-design']);
-    expect([isToolbarMode('system-design'), isToolbarMode('ui-ux'), isToolbarMode(undefined)]).toEqual([
+    const bar = markup(tools.renderShape('diamond'));
+    // The figures too specific for the bar, in the mode's order.
+    expect(bar).toContain('title="More figures: Table, Stream, Model, Neural net, Agent loop"');
+    expect(bar).toContain('App-toolbar__extra-tools-trigger');
+    // Drawn in the diamond's place, and put at the end of Excalidraw's toolbar, a grid, by styles.css.
+    expect(bar).toContain('class="excaliboard-more-figures excaliboard-more-figures--end"');
+    // One mode, System design, with every figure: nothing to switch, and no button for it.
+    expect(TOOLBAR_MODE_IDS).toEqual(['system-design']);
+    expect(TOOLBAR_MODES['system-design'].title).toBe('System design');
+    expect([...TOOLBAR_MODES['system-design'].figures].sort()).toEqual([...FIGURE_KINDS].sort());
+    expect(bar).not.toContain('excaliboard-mode');
+    expect(menuOf('system-design', TOOLBAR_MODES['system-design'].bar)).toEqual([
+      { title: null, kinds: ['table', 'stream', 'model', 'network', 'loop'] },
+    ]);
+    expect([isToolbarMode('system-design'), isToolbarMode('system-design-simple'), isToolbarMode(undefined)]).toEqual([
       true,
       false,
       false,
     ]);
   });
 
-  it("MODES, TOOLBAR: picks in the menus, the mode in use checked, and gives the keys back to the editor", () => {
+  it('folds what the bar has no room for into the menu, in the mode\'s order; an open sidebar takes room', () => {
+    const inBar = (width: number, extra: Record<string, unknown> = {}) =>
+      ids(setup({ width, ...extra }).tools.renderShape('diamond')).filter((id) => id !== 'more-figures').length;
+    expect([1400, 1240, 1239, 1000, 840, 839].map((width) => figuresInBar(width, 10))).toEqual([10, 10, 9, 4, 0, 0]);
+    expect(inBar(1000)).toBe(4);
+    expect(markup(setup({ width: 1000 }).tools.renderShape('diamond'))).toContain(
+      'title="More figures: Table, Topic, Stream, User, Phone, Browser, Model, Neural net, LLM, Agent, Agent loop"',
+    );
+    expect(inBar(1100)).toBe(6);
+    expect(inBar(1100, { openSidebar: { name: 'boards' } })).toBe(0);
+    expect(roomOf({ width: 1400, openSidebar: { name: 'library' } })).toBe(1098);
+    expect(roomOf({ width: 1400, openSidebar: null })).toBe(1400);
+  });
+
+  it("shows on the menu's button the figure in use when it has no button, picked there or by its key", () => {
+    const { tools, state } = setup({ width: 1400 });
+    const trigger = () => /<button[^>]*more-figures[^>]*>([\s\S]*?)<\/button>/.exec(markup(tools.renderShape('diamond')));
+    const more = trigger()?.[1];
+    expect(trigger()?.[0]).not.toContain('--selected');
+    expect(tools.onKeyDown(new KeyboardEvent('keydown', { key: 'T', shiftKey: true }))).toBe(true);
+    expect(state.activeTool).toMatchObject({ type: 'custom', customType: 'table' });
+    expect(trigger()?.[1]).not.toBe(more);
+    expect(trigger()?.[0]).toContain('App-toolbar__extra-tools-trigger--selected');
+    state.activeTool = { type: 'custom', customType: 'database', locked: false, lastActiveTool: null }; // a button
+    expect(trigger()?.[1]).toBe(more);
+    expect(trigger()?.[0]).not.toContain('--selected');
+  });
+
+  it("puts the mode's first figures in the diamond's and the ellipse's places in the phone layout, then the menu", () => {
+    const phone = setup({ width: 600 }).tools;
+    expect(phone.renderShape('rectangle')).toBeUndefined(); // Excalidraw's own, in its toolbar
+    expect(ids(phone.renderShape('diamond'))).toEqual(['database']);
+    expect(ids(phone.renderShape('ellipse'))).toEqual(['message', 'more-figures']);
+    expect(ids(setup({ width: 400 }).tools.renderShape('ellipse'))).toEqual(['more-figures']);
+    const { bar } = TOOLBAR_MODES['system-design'];
+    expect([phoneFigures(bar, 490), phoneFigures(bar, 489)]).toEqual([['database', 'message'], ['database']]);
+    // The menu stays in its place: the phone layout's toolbar has no room at its end.
+    const menu = markup(phone.renderShape('ellipse'));
+    expect(menu).toContain(
+      'title="More figures: Table, Event, Queue, Topic, Stream, User, Phone, Browser, Model, Neural net, LLM, Agent, ' +
+        'Agent loop"',
+    );
+    expect(menu).not.toContain('excaliboard-more-figures--end');
+    // Excalidraw's phone layout: narrower than 730 px, or lower than 500 px and narrower than 1000.
+    expect([isPhoneLayout(729, 800), isPhoneLayout(730, 800), isPhoneLayout(999, 499), isPhoneLayout(1000, 499)]).toEqual([
+      true,
+      false,
+      true,
+      false,
+    ]);
+  });
+
+  it('picks a figure in the menu, which closes, and gives the keys back to the editor', () => {
     const { tools, state, container, editor } = setup({ width: 1400 });
     editor.classList.add('excalidraw-container'); // Excalidraw's, which hears the keys
     editor.tabIndex = 0;
-    const changed: ToolbarMode[] = [];
-    tools.onModeChange = (mode) => changed.push(mode);
     const host = container.appendChild(document.createElement('div'));
     const root = createRoot(host);
-    const draw = () => act(() => root.render(<>{tools.renderShape('diamond')}</>));
+    act(() => root.render(<>{tools.renderShape('diamond')}</>));
     const click = (testid: string) => act(() => host.querySelector<HTMLElement>(`[data-testid="${testid}"]`)?.click());
     const texts = (selector: string) => [...host.querySelectorAll(selector)].map((el) => el.textContent);
-    draw();
-    // The figures without a button: a pick selects one, its menu closes, and the keys go to the editor.
     click('toolbar-more-figures');
-    expect(texts('.excaliboard-more-figures--end .dropdown-menu-item__text')).toEqual([
-      'Table',
-      'Stream',
-      'Model',
-      'Neural net',
-      'Agent loop',
-    ]);
+    expect(texts('.dropdown-menu-item__text')).toEqual(['Table', 'Stream', 'Model', 'Neural net', 'Agent loop']);
+    expect(texts('.dropdown-menu-group-title')).toEqual([]); // one mode's figures: no titles
     click('toolbar-loop');
     expect(state.activeTool).toMatchObject({ type: 'custom', customType: 'loop' });
-    expect(texts('.dropdown-menu-item__text')).toEqual([]);
-    expect(document.activeElement).toBe(editor);
-    // The modes, in a menu of their own.
-    editor.blur();
-    click('toolbar-mode');
-    expect(
-      [...host.querySelectorAll('[role="menuitemradio"]')].map((item) => [item.textContent, item.ariaChecked]),
-    ).toEqual([
-      ['System design (simple)', 'true'],
-      ['System design (full)', 'false'],
-    ]);
-    click('toolbar-mode-system-design');
-    expect(changed).toEqual(['system-design']);
     expect(texts('.dropdown-menu-item__text')).toEqual([]);
     expect(document.activeElement).toBe(editor);
     act(() => root.unmount());

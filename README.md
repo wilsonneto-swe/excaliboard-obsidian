@@ -28,13 +28,11 @@ that Excalidraw doesn't: what it remembers for you, such as where you left each 
   place a figure, or drag to size it; its name is selected, ready to type over. Arrows attach to it and follow it. A
   figure is Excalidraw's own lines, rectangles and text in a group, so the drawing stays a plain file that
   excalidraw.com draws the same ([How it works](#how-it-works)).
-- **Two modes for the toolbar.** *System design (simple)*, the default, puts the common figures in the toolbar after
-  the rectangle: a database, a message, an event, a queue, a topic, a user, a phone, a browser, an LLM and an agent.
-  *System design (full)* puts every figure in a row of its own under the toolbar, after the rectangle, in four
-  groups. Switch them with the last button of the toolbar (or in the settings); your choice is kept. In the simple
-  mode, the button before Excalidraw's *More tools* has every other figure, and the figures a narrow window has no
-  room for, so any figure is a click away without switching; every figure's key works in either mode too. On a
-  phone-sized screen, one menu after the database and the message has the other figures and the modes.
+- **The common ones in the toolbar, every other a click away.** The toolbar has the common figures after the
+  rectangle: a database, a message, an event, a queue, a topic, a user, a phone, a browser, an LLM and an agent. The
+  button before Excalidraw's *More tools* has the others (the table, the stream, the model, the neural network and
+  the agent loop), and any figure a narrow window has no room for. On a phone-sized screen, the database and the
+  message are in the toolbar, and one menu after them has the others.
 - **Plain files.** A drawing is standard Excalidraw JSON, images included, with nothing added. Keys that another
   tool put at the top of the file are kept when Excaliboard saves it.
 - **Written only when you change it.** Opening a drawing, scrolling, zooming and selecting never write the file. A
@@ -223,9 +221,8 @@ diagram, a weekend trip plan, and a short tour of Excaliboard itself. Copy the f
   never to lines, so an arrow pointed at a phone stops at the phone, not at its screen. A new figure takes the current
   colours, stroke and font, as a new rectangle does. Excalidraw's toolbar has no place for other tools, so the build
   changes it to ask Excaliboard for the buttons in the diamond's and the ellipse's places: in the desktop layout,
-  Excaliboard puts there the simple mode's figures, or the full mode's row of its own under the toolbar, clear of the
-  panel Excalidraw opens on the left, and its menus, which go to the toolbar's end; in the phone layout, the database
-  and the message, and one menu for the others.
+  Excaliboard puts there the common figures, and the menu of the others, which goes to the toolbar's end; in the
+  phone layout, the database and the message, and that menu.
 - **One window.** Excalidraw works only in Obsidian's main window. A drawing moved to a separate window shows a note
   to move it back, after its pending edit is saved.
 

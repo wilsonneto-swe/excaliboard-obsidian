@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ExcaliboardPlugin, { copyName, hashPath, newDrawingName } from '../src/main';
 import { EMPTY_SCENE } from '../src/scene';
 import { ExcalidrawFileView } from '../src/view';
+import type { ToolbarMode } from '../src/modes';
 import type { SettingsTab } from '../src/settings';
 import {
   App,
@@ -255,7 +256,7 @@ describe('VIEW-STATE', () => {
     await tasks[0]!();
     expect(plugin.stored).toEqual({
       folder: '',
-      toolbarMode: 'system-design-simple',
+      toolbarMode: 'system-design',
       viewStates: { version: 1, drawings: {} },
     });
   });
@@ -302,20 +303,23 @@ describe('MODES', () => {
     return shown;
   };
 
-  it('keeps the toolbar mode in data.json, simple at first, and shows the one picked in every open drawing', async () => {
+  it('keeps the toolbar mode in data.json, System design at first, and shows the one picked in every open drawing', async () => {
     const plugin = await make();
-    expect(plugin.settings.toolbarMode).toBe('system-design-simple');
+    expect(plugin.settings.toolbarMode).toBe('system-design');
     const [one, two] = [drawing(), drawing()];
-    await plugin.setToolbarMode('system-design');
-    expect([one, two]).toEqual([['system-design'], ['system-design']]);
-    expect(plugin.stored).toMatchObject({ folder: '', toolbarMode: 'system-design' });
     await plugin.setToolbarMode('system-design'); // the mode in use: nothing to do
-    expect(one).toEqual(['system-design']);
+    expect([one, two]).toEqual([[], []]);
+    // A mode to come (System design is the only one so far), as the toolbar or the settings would pass it.
+    const next = 'next-mode' as ToolbarMode;
+    await plugin.setToolbarMode(next);
+    expect([one, two]).toEqual([[next], [next]]);
+    expect(plugin.stored).toMatchObject({ folder: '', toolbarMode: next });
   });
 
   it("reads the mode from data.json, leaves one it doesn't know, and shows a synced one in the open drawings", async () => {
     expect((await make((p) => (p.stored = { toolbarMode: 'system-design' }))).settings.toolbarMode).toBe('system-design');
-    expect((await make((p) => (p.stored = { toolbarMode: 'ui-ux' }))).settings.toolbarMode).toBe('system-design-simple');
+    for (const unknown of ['system-design-simple', 'ui-ux'])
+      expect((await make((p) => (p.stored = { toolbarMode: unknown }))).settings.toolbarMode, unknown).toBe('system-design');
     const plugin = await make();
     const shown = drawing();
     plugin.stored = { toolbarMode: 'system-design' };
@@ -323,20 +327,10 @@ describe('MODES', () => {
     expect(shown).toEqual(['system-design']);
   });
 
-  it('offers the modes in the settings, as a dropdown that switches them', async () => {
+  it('has no mode in the settings while there is only one: the folder alone', async () => {
     const plugin = await make();
     const tab = plugin.settingTabs[0] as SettingsTab;
-    const mode = tab.getSettingDefinitions().find((item) => 'control' in item && item.control.key === 'toolbarMode');
-    expect(mode).toMatchObject({
-      name: 'Toolbar',
-      control: {
-        type: 'dropdown',
-        options: { 'system-design-simple': 'System design (simple)', 'system-design': 'System design (full)' },
-      },
-    });
-    expect(tab.getControlValue('toolbarMode')).toBe('system-design-simple');
-    await tab.setControlValue('toolbarMode', 'system-design');
-    expect(plugin.settings.toolbarMode).toBe('system-design');
+    expect(tab.getSettingDefinitions().map((item) => ('control' in item ? item.control.key : null))).toEqual(['folder']);
     await tab.setControlValue('toolbarMode', 'not a mode');
     expect(plugin.settings.toolbarMode).toBe('system-design');
   });

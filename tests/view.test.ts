@@ -589,10 +589,11 @@ describe('MODES', () => {
   it("the editor starts in the user's toolbar mode; one picked there goes to the plugin, the plugin's to the editor", async () => {
     const { view, editor } = await open();
     expect(editor.props.toolbarMode).toBe('system-design');
-    editor.props.onToolbarModeChange?.('system-design-simple');
-    expect(plugin.setToolbarMode).toHaveBeenCalledWith('system-design-simple');
-    view.setToolbarMode('system-design-simple'); // picked in another drawing, or in the settings
-    expect(editor.mode).toBe('system-design-simple');
+    const next = 'next-mode' as ToolbarMode; // a mode to come: System design is the only one so far
+    editor.props.onToolbarModeChange?.(next);
+    expect(plugin.setToolbarMode).toHaveBeenCalledWith(next);
+    view.setToolbarMode(next); // picked in another drawing, or in the settings
+    expect(editor.mode).toBe(next);
     await view.onClose();
   });
 });
