@@ -33,6 +33,7 @@ import type { AppState, BinaryFiles, ExcalidrawImperativeAPI, UIOptions } from '
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { FigureTools } from './figure-tools';
+import { DEFAULT_TOOLBAR_MODE, type ToolbarMode } from './modes';
 import { SAVED_APP_STATE, type SceneData } from './scene';
 
 export { serializeAsJSON };
@@ -75,6 +76,10 @@ export interface EditorProps {
   children?: ReactNode;
   /** The name of a host's sidebar (see children) to show open from the start. */
   openSidebar?: string;
+  /** MODES (modes.ts): what the toolbar shows, as the host keeps it for the user; System design without. */
+  toolbarMode?: ToolbarMode;
+  /** MODES: the user picked another mode in the toolbar, which the host keeps (the toolbar shows it already). */
+  onToolbarModeChange?: (mode: ToolbarMode) => void;
 }
 
 export type EditorHandle = {
@@ -95,6 +100,8 @@ export type EditorHandle = {
   toast(message: string): void;
   /** Opens or closes a sidebar, by its name; `open` forces one or the other. */
   toggleSidebar(name: string, open?: boolean): void;
+  /** MODES: shows the toolbar in this mode (the user picked it in another drawing, or in the settings). */
+  setToolbarMode(mode: ToolbarMode): void;
   unmount(): void;
 };
 
@@ -233,10 +240,24 @@ export function mountEditor(container: HTMLElement, props: EditorProps): EditorH
   };
   // FIGURES: the toolbar asks for the figures' buttons through UIOptions (a key of Excaliboard's, see figure-tools.tsx).
   const tools = new FigureTools(container, () => api);
-  const uiOptions = {
-    ...(props.fileActions ? FILE_UI_OPTIONS : UI_OPTIONS),
-    excaliboardShapes: tools.renderShape,
-  } as Partial<UIOptions>;
+  tools.mode = props.toolbarMode ?? DEFAULT_TOOLBAR_MODE;
+  // MODES: the mode is in the UI options too, so that a new one draws Excalidraw again: it compares them key by key.
+  const uiOptionsFor = (mode: ToolbarMode) =>
+    ({
+      ...(props.fileActions ? FILE_UI_OPTIONS : UI_OPTIONS),
+      excaliboardShapes: tools.renderShape,
+      excaliboardMode: mode,
+    }) as Partial<UIOptions>;
+  let uiOptions = uiOptionsFor(tools.mode);
+  const showMode = (mode: ToolbarMode): void => {
+    tools.mode = mode;
+    uiOptions = uiOptionsFor(mode);
+    render();
+  };
+  tools.onModeChange = (mode) => {
+    showMode(mode);
+    props.onToolbarModeChange?.(mode);
+  };
   // A drawing without a saved view is fitted into the canvas (at most 100%), as Excalidraw's "Zoom to fit" does, once
   // the canvas has a size: a tab restored in the background has none until it is shown. Excalidraw's own centring
   // shows only the element nearest the top left of a drawing larger than the canvas.
@@ -369,6 +390,9 @@ export function mountEditor(container: HTMLElement, props: EditorProps): EditorH
     },
     toast(message) {
       api?.setToast({ message, closable: true, duration: 5000 });
+    },
+    setToolbarMode(mode) {
+      if (mode !== tools.mode) showMode(mode);
     },
     toggleSidebar(sidebar, open) {
       api?.toggleSidebar({ name: sidebar, ...(open === undefined ? {} : { force: open }) });

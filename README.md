@@ -22,11 +22,17 @@ that Excalidraw doesn't: what it remembers for you, such as where you left each 
   from the library's menu, in the drawing you added it in), image export (PNG, SVG and the clipboard) and Excalidraw's
   own shortcuts.
   Web embeds, the AI tools and Mermaid import are left out.
-- **System-design figures.** A database, a message, a queue, an event, a table, a user and a topic, in the toolbar
-  next to the rectangle: the database takes the diamond's place (3) and the message the ellipse's (4). Each has a key
-  of its own ([Keys](#keys)). Click to place a figure, or drag to size it; its name is selected, ready to type over.
-  Arrows attach to it and follow it. A figure is Excalidraw's own lines, rectangles and text in a group, so the
-  drawing stays a plain file that excalidraw.com draws the same ([How it works](#how-it-works)).
+- **System-design figures.** Fifteen: a database and a table; a message, an event (an envelope with a bolt), a
+  queue, a topic and a stream (a topic with lanes, its partitions); a user, a phone and a browser; and for AI, a
+  model, a neural network, an LLM, an agent and an agent loop. Each has a key of its own ([Keys](#keys)). Click to
+  place a figure, or drag to size it; its name is selected, ready to type over. Arrows attach to it and follow it. A
+  figure is Excalidraw's own lines, rectangles and text in a group, so the drawing stays a plain file that
+  excalidraw.com draws the same ([How it works](#how-it-works)).
+- **The common ones in the toolbar, every other a click away.** The toolbar has the common figures after the
+  rectangle: a database, a message, an event, a queue, a topic, a user, a phone, a browser, an LLM and an agent. The
+  button before Excalidraw's *More tools* has the others (the table, the stream, the model, the neural network and
+  the agent loop), and any figure a narrow window has no room for. On a phone-sized screen, the database is in the
+  toolbar, and the message too from 490 px wide; one menu after them has the others.
 - **Plain files.** A drawing is standard Excalidraw JSON, images included, with nothing added. Keys that another
   tool put at the top of the file are kept when Excaliboard saves it.
 - **Written only when you change it.** Opening a drawing, scrolling, zooming and selecting never write the file. A
@@ -113,9 +119,11 @@ in a drawing for the full list. A few:
 
 | Key | What it does |
 | --- | --- |
-| R, O, A, L, P, T | Rectangle, ellipse, arrow, line, pencil, text (the ellipse has no button: the message has its place) |
-| D or 3, M or 4, U | Database, message, user |
-| Shift+Q, Shift+E, Shift+T, Shift+P | Queue, event, table, topic (the letters alone are Excalidraw's: tool lock, eraser, text, pencil) |
+| R, O, A, L, P, T | Rectangle, ellipse, arrow, line, pencil, text (the ellipse has no button any more) |
+| D or 3, Shift+T | Database, table |
+| M or 4, Shift+E, Shift+Q, Shift+P, Shift+K | Message, event, queue, topic (P for pub/sub), stream (K for Kafka) |
+| U, Shift+M, B | User, phone (M for mobile), browser |
+| Shift+I, N, Shift+L, Shift+A, Shift+O | Model (I for AI), neural network, LLM, agent, agent loop (O for its shape) |
 | V or 1, H, E | Select, hand (pan), eraser |
 | Cmd/Ctrl+G, Cmd/Ctrl+Shift+G | Group, ungroup |
 | Cmd/Ctrl+D | Duplicate |
@@ -127,8 +135,9 @@ in a drawing for the full list. A few:
 | Shift+1, Shift+2 | Zoom to fit the drawing, zoom to the selection |
 | Cmd/Ctrl+S | Save now |
 
-Excalidraw's own list under `?` still gives D, 3 and 4 to the diamond and the ellipse, whose places the database and
-the message have taken. Obsidian would take some of these for itself; in a drawing they go to Excalidraw: Cmd/Ctrl+G (Obsidian's graph
+A figure's letter has Shift where Excalidraw has the letter alone (Q locks the tool, E is the eraser, T the text, P
+the pencil, L the line, A the arrow, O the ellipse, I the eyedropper) or another figure has it. Excalidraw's own list
+under `?` still gives D, 3 and 4 to the diamond and the ellipse, whose places the database and the message took. Obsidian would take some of these for itself; in a drawing they go to Excalidraw: Cmd/Ctrl+G (Obsidian's graph
 view), Cmd/Ctrl+K, Cmd/Ctrl+D, Cmd/Ctrl+F and Cmd/Ctrl+Enter. Obsidian's other shortcuts keep working: Cmd/Ctrl+P,
 Cmd/Ctrl+O, Cmd/Ctrl+W, switching tabs and the rest.
 
@@ -203,14 +212,17 @@ diagram, a weekend trip plan, and a short tour of Excaliboard itself. Copy the f
   whole, rather than only the letters used, as Excalidraw itself does when subsetting fails.
 - **Figures.** A figure is Excalidraw's own elements in one group, which excalidraw.com and other Excalidraw editors
   draw the same and move as one. A database is a closed line for its outline, an ellipse for its lid and, under the
-  lid, a rectangle that holds its name and takes arrows; a topic is a database on its side; a table is two
-  rectangles, its name and its columns; a message and a queue are a rectangle with lines; an event and a user are
-  lines over a rectangle that takes arrows. The rectangles of a database, a topic, an event and a user are
-  invisible: no stroke, no fill and an opacity of 0, so a new colour or fill for the whole figure leaves them
-  invisible. A new figure takes the current colours, stroke and font, as a new rectangle does. Excalidraw's toolbar
-  has no place for other tools, so the build changes it to ask Excaliboard for the buttons in the diamond's and the
-  ellipse's places. In a tab too narrow for all their buttons, the figures after the message share one menu, and in
-  the narrowest the message joins them, so the toolbar is no wider than Excalidraw's own.
+  lid, a rectangle that holds its name and takes arrows; a topic is a database on its side, and a stream a topic
+  with two lanes along it; a table is two
+  rectangles, its name and its columns; an LLM is a rectangle that holds its name, with its pins; the other figures
+  are a rectangle that takes arrows, its outline drawn (the envelope, the phone, the window, the robot's head) or
+  invisible (a user, a network, an agent loop: no stroke, no fill and an opacity of 0, so a new colour or fill for the
+  whole figure leaves it invisible), with lines for what is inside or on it. Arrows bind to rectangles and ellipses,
+  never to lines, so an arrow pointed at a phone stops at the phone, not at its screen. A new figure takes the current
+  colours, stroke and font, as a new rectangle does. Excalidraw's toolbar has no place for other tools, so the build
+  changes it to ask Excaliboard for the buttons in the diamond's and the ellipse's places: in the desktop layout,
+  Excaliboard puts there the common figures, and the menu of the others, which goes to the toolbar's end; in the
+  phone layout, the database, the message from 490 px wide, and that menu.
 - **One window.** Excalidraw works only in Obsidian's main window. A drawing moved to a separate window shows a note
   to move it back, after its pending edit is saved.
 

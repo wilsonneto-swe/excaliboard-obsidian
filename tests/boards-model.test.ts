@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { serializeAsJSON, type Scene } from '../src/editor';
+import type { ToolbarMode } from '../src/modes';
 import { EMPTY_SCENE, parseScene, type SceneData } from '../src/scene';
 import { memoryStore } from '../web/board-store';
 import { NEW_BOARD_NAME, type BoardInfo } from '../web/boards';
@@ -143,6 +144,30 @@ describe('FIRST: the board a visit starts with', () => {
     expect(board.scene.elements).toEqual([]);
     expect(names()).toEqual([NEW_BOARD_NAME, 'Broken']);
     expect((await broken.board('id-Broken'))?.text).toBe(UNREADABLE); // as it was
+  });
+
+  it("MODES: starts in the toolbar mode last picked (System design without one, or with one it doesn't know), and keeps a new one", async () => {
+    const store = memoryStore();
+    await store.setSetting('toolbarMode', 'system-design');
+    const { model, state } = setup(store);
+    await model.start();
+    expect(state().toolbarMode).toBe('system-design');
+    const setSetting = vi.spyOn(store, 'setSetting');
+    model.setToolbarMode('system-design'); // the mode in use: nothing to do
+    expect(setSetting).not.toHaveBeenCalled();
+    // A mode to come (System design is the only one so far), as the toolbar would pass it.
+    const next = 'next-mode' as ToolbarMode;
+    model.setToolbarMode(next);
+    expect(state().toolbarMode).toBe(next);
+    expect(await store.setting('toolbarMode')).toBe(next);
+    // None, a draft's, and one this version doesn't know.
+    for (const saved of [undefined, 'system-design-simple', 'next-mode']) {
+      const other = memoryStore();
+      if (saved) await other.setSetting('toolbarMode', saved);
+      const fresh = setup(other);
+      await fresh.model.start();
+      expect(fresh.state().toolbarMode, String(saved)).toBe('system-design');
+    }
   });
 
   it('opens the panel docked as it was left', async () => {

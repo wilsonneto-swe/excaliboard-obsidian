@@ -52,8 +52,8 @@
   display: none;
 }
 
-/* FIGURES (src/figure-tools.tsx): the menu of the figures that a narrow toolbar has no room for, under its button, as
-   Excalidraw puts its "More tools" menu under its own. */
+/* FIGURES (src/figure-tools.tsx): the menu of the figures without a button, under its button, as Excalidraw puts its
+   "More tools" menu under its own. */
 .excaliboard-view .excaliboard-more-figures {
   position: relative;
   display: flex;
@@ -63,6 +63,34 @@
   min-width: 9rem;
   margin-top: 0.375rem;
   z-index: 1;
+}
+.excaliboard-view .excaliboard-more-figures__menu .dropdown-menu-item__shortcut {
+  white-space: nowrap;
+}
+/* TOOLBAR, MODES (figure-tools.tsx): the desktop layout's toolbar ends with the menu of the figures without a button,
+   Excalidraw's "More tools" (its button, in the toolbar itself) and, when there are modes to switch, their menu.
+   Excalidraw's toolbar is a grid, which places its items in their order: the figures' menus are drawn in the
+   diamond's place, and go to the end. Their menus open under them, on their right edge, as Excalidraw's. */
+.excaliboard-view .excalidraw .App-toolbar .Stack_horizontal > .excaliboard-more-figures--end {
+  order: 1;
+}
+.excaliboard-view .excalidraw .App-toolbar .Stack_horizontal > .App-toolbar__extra-tools-trigger {
+  order: 2;
+}
+.excaliboard-view .excalidraw .App-toolbar .Stack_horizontal > .excaliboard-mode {
+  order: 3;
+}
+.excaliboard-view .excaliboard-more-figures--end > .excaliboard-more-figures__menu,
+.excaliboard-view .excaliboard-mode > .excaliboard-more-figures__menu {
+  left: auto;
+  right: 0;
+}
+/* TOOLBAR, MODES: the line between the figures of two modes, and before the modes in the phone layout's menu, as
+   Excalidraw draws its menus' separators. */
+.excaliboard-view .excaliboard-more-figures__separator {
+  height: 1px;
+  margin: 0.5rem 0;
+  background-color: var(--default-border-color);
 }
 
 /* NO-NETWORK: "Publish" in the library's menu would upload the selected items to Excalidraw's library service (the

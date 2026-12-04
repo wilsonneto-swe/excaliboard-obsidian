@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ExcaliboardPlugin, { copyName, hashPath, newDrawingName } from '../src/main';
 import { EMPTY_SCENE } from '../src/scene';
 import { ExcalidrawFileView } from '../src/view';
+import type { ToolbarMode } from '../src/modes';
+import type { SettingsTab } from '../src/settings';
 import {
   App,
   Menu,
@@ -252,7 +254,11 @@ describe('VIEW-STATE', () => {
     const tasks: (() => Promise<void>)[] = [];
     app.workspace.trigger('quit', { add: (task: () => Promise<void>) => tasks.push(task) });
     await tasks[0]!();
-    expect(plugin.stored).toEqual({ folder: '', viewStates: { version: 1, drawings: {} } });
+    expect(plugin.stored).toEqual({
+      folder: '',
+      toolbarMode: 'system-design',
+      viewStates: { version: 1, drawings: {} },
+    });
   });
 
   it('quitting with nothing waiting writes nothing', async () => {
@@ -282,6 +288,51 @@ describe('VIEW-STATE', () => {
     );
     expect(plugin.settings.folder).toBe('');
     expect(plugin.viewStates.size).toBe(0);
+  });
+});
+
+describe('MODES', () => {
+  /** An open drawing's view, which records the modes the plugin shows it in. */
+  const drawing = () => {
+    const shown: string[] = [];
+    const leaf = app.workspace.getLeaf('tab');
+    leaf.view = Object.assign(Object.create(ExcalidrawFileView.prototype) as ExcalidrawFileView, {
+      setToolbarMode: (mode: string) => shown.push(mode),
+      hasUnsavedEdit: () => false,
+    });
+    return shown;
+  };
+
+  it('keeps the toolbar mode in data.json, System design at first, and shows the one picked in every open drawing', async () => {
+    const plugin = await make();
+    expect(plugin.settings.toolbarMode).toBe('system-design');
+    const [one, two] = [drawing(), drawing()];
+    await plugin.setToolbarMode('system-design'); // the mode in use: nothing to do
+    expect([one, two]).toEqual([[], []]);
+    // A mode to come (System design is the only one so far), as the toolbar or the settings would pass it.
+    const next = 'next-mode' as ToolbarMode;
+    await plugin.setToolbarMode(next);
+    expect([one, two]).toEqual([[next], [next]]);
+    expect(plugin.stored).toMatchObject({ folder: '', toolbarMode: next });
+  });
+
+  it("reads the mode from data.json, leaves one it doesn't know, and shows a synced one in the open drawings", async () => {
+    expect((await make((p) => (p.stored = { toolbarMode: 'system-design' }))).settings.toolbarMode).toBe('system-design');
+    for (const unknown of ['system-design-simple', 'ui-ux'])
+      expect((await make((p) => (p.stored = { toolbarMode: unknown }))).settings.toolbarMode, unknown).toBe('system-design');
+    const plugin = await make();
+    const shown = drawing();
+    plugin.stored = { toolbarMode: 'system-design' };
+    await plugin.onExternalSettingsChange();
+    expect(shown).toEqual(['system-design']);
+  });
+
+  it('has no mode in the settings while there is only one: the folder alone', async () => {
+    const plugin = await make();
+    const tab = plugin.settingTabs[0] as SettingsTab;
+    expect(tab.getSettingDefinitions().map((item) => ('control' in item ? item.control.key : null))).toEqual(['folder']);
+    await tab.setControlValue('toolbarMode', 'not a mode');
+    expect(plugin.settings.toolbarMode).toBe('system-design');
   });
 });
 

@@ -26,6 +26,7 @@ const state = (changes: Partial<BoardsState> = {}): BoardsState => ({
   renaming: null,
   panelOpen: true,
   docked: false,
+  toolbarMode: 'system-design',
   ...changes,
 });
 const actions = (): { [K in keyof BoardActions]: ReturnType<typeof vi.fn> } => ({

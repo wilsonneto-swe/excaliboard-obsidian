@@ -8,6 +8,7 @@ import { EMPTY_SCENE, type SceneData } from '../src/scene';
 import { ExcalidrawFileView } from '../src/view';
 import { ViewStateStore } from '../src/view-state';
 import { App, Menu, moved, Notice, TextFileView, type TFile } from './obsidian-mock';
+import type { ToolbarMode } from '../src/modes';
 
 const SAMPLE = readFileSync('tests/fixtures/sample.excalidraw', 'utf8');
 const PATH = 'Drawings/sample.excalidraw';
@@ -108,6 +109,11 @@ class FakeEditor implements EditorHandle {
   }
   toast() {}
   toggleSidebar() {}
+  /** MODES: the mode the plugin last showed it in. */
+  mode: ToolbarMode | null = null;
+  setToolbarMode(mode: ToolbarMode) {
+    this.mode = mode;
+  }
   unmount() {
     this.unmounted = true;
   }
@@ -125,6 +131,8 @@ let plugin: {
   recover: ReturnType<typeof vi.fn>;
   rememberView: ReturnType<typeof vi.fn>;
   viewStates: ViewStateStore;
+  settings: { folder: string; toolbarMode: ToolbarMode };
+  setToolbarMode: ReturnType<typeof vi.fn>;
 };
 let backupLog: { path: string; text: string; writesBefore: number }[];
 
@@ -155,6 +163,8 @@ beforeEach(() => {
     recover: vi.fn(async () => false),
     rememberView: vi.fn(),
     viewStates: new ViewStateStore(null),
+    settings: { folder: '', toolbarMode: 'system-design' },
+    setToolbarMode: vi.fn(async () => {}),
   };
 });
 
@@ -572,6 +582,19 @@ describe('VIEW-STATE', () => {
     expect(plugin.rememberView).toHaveBeenLastCalledWith(PATH, editor.getViewState());
     await view.onClose();
     expect(app.vault.writes).toEqual([]);
+  });
+});
+
+describe('MODES', () => {
+  it("the editor starts in the user's toolbar mode; one picked there goes to the plugin, the plugin's to the editor", async () => {
+    const { view, editor } = await open();
+    expect(editor.props.toolbarMode).toBe('system-design');
+    const next = 'next-mode' as ToolbarMode; // a mode to come: System design is the only one so far
+    editor.props.onToolbarModeChange?.(next);
+    expect(plugin.setToolbarMode).toHaveBeenCalledWith(next);
+    view.setToolbarMode(next); // picked in another drawing, or in the settings
+    expect(editor.mode).toBe(next);
+    await view.onClose();
   });
 });
 

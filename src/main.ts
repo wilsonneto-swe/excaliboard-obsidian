@@ -39,6 +39,7 @@ import { EXTENSION, ICON, NEW_DRAWING_NAME, PLUGIN_NAME, VIEW_TYPE } from './con
 import type * as Editor from './editor';
 import type { ViewState } from './editor';
 import { EMPTY_SCENE, parseScene } from './scene';
+import { isToolbarMode, type ToolbarMode } from './modes';
 import { DEFAULT_SETTINGS, SettingsTab, type Settings } from './settings';
 import { ExcalidrawFileView } from './view';
 import { ViewStateStore } from './view-state';
@@ -204,12 +205,30 @@ export default class ExcaliboardPlugin extends Plugin {
     if (this.dataTimer !== null) window.clearTimeout(this.dataTimer);
     this.dataTimer = null;
     await this.readData();
+    this.showToolbarMode();
   }
 
   private async readData(): Promise<void> {
     const data = ((await this.loadData()) ?? {}) as PluginData;
-    this.settings = { ...DEFAULT_SETTINGS, ...(typeof data.folder === 'string' ? { folder: data.folder } : {}) };
+    this.settings = {
+      ...DEFAULT_SETTINGS,
+      ...(typeof data.folder === 'string' ? { folder: data.folder } : {}),
+      ...(isToolbarMode(data.toolbarMode) ? { toolbarMode: data.toolbarMode } : {}),
+    };
     this.viewStates = new ViewStateStore(data.viewStates);
+  }
+
+  /** MODES: the mode the user picked, in a drawing's toolbar or in the settings: shown in every open drawing, kept. */
+  async setToolbarMode(mode: ToolbarMode): Promise<void> {
+    if (mode === this.settings.toolbarMode) return;
+    this.settings.toolbarMode = mode;
+    this.showToolbarMode();
+    await this.flushData();
+  }
+
+  private showToolbarMode(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE))
+      if (leaf.view instanceof ExcalidrawFileView) leaf.view.setToolbarMode(this.settings.toolbarMode);
   }
 
   /** OPEN: .excalidraw files open in Excaliboard, unless a plugin that loaded at startup already opens them. */

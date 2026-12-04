@@ -390,8 +390,10 @@
   filter: brightness(0.92);
 }
 
-/* The bottom bar's pill: Excalidraw's sidebar-trigger (its Library button), with a name and a status. */
+/* The bottom bar's pill: Excalidraw's sidebar-trigger (its Library button), with a name and a status, as far from the
+   undo and redo buttons as they are from the zoom's (0.6rem). */
 .excalidraw .sidebar-trigger.excaliboard-board-pill {
+  margin-inline-start: 0.6rem;
   max-width: min(22rem, 40vw);
   padding: 0 0.75rem;
   line-height: 1.2;

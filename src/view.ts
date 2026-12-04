@@ -40,6 +40,7 @@ import { BLOCKED_SCHEME, SCHEME, WEB_ADDRESS } from './links';
 import type { EditorHandle, Scene, Theme } from './editor';
 import type { default as ExcaliboardPlugin, EditorModule } from './main';
 import { parseScene, sceneFingerprint, serializeScene, type SceneData } from './scene';
+import type { ToolbarMode } from './modes';
 
 const themeOf = (el: HTMLElement): Theme => (el.ownerDocument.body.classList.contains('theme-dark') ? 'dark' : 'light');
 const fingerprint = (scene: Scene): string => sceneFingerprint(scene.elements, scene.files, scene.appState);
@@ -368,6 +369,8 @@ export class ExcalidrawFileView extends TextFileView {
       canFocus: () => this.mayFocus(),
       viewMode: this.readOnly,
       viewState: path ? this.plugin.viewStates.get(path) : null,
+      toolbarMode: this.plugin.settings.toolbarMode,
+      onToolbarModeChange: (mode) => void this.plugin.setToolbarMode(mode),
       onChange: (s) => this.onSceneChange(s),
       onLinkOpen: (link, event) => this.openLink(link, event),
       onWebPicturesLeftOut: () =>
@@ -377,6 +380,11 @@ export class ExcalidrawFileView extends TextFileView {
           10000,
         ),
     });
+  }
+
+  /** MODES: the toolbar in the mode the user picked, here or in another drawing or the settings. */
+  setToolbarMode(mode: ToolbarMode): void {
+    this.handle?.setToolbarMode(mode);
   }
 
   private unmountEditor(): void {
