@@ -70,10 +70,15 @@ async function picture(scene: Scene): Promise<string | null> {
   });
 }
 
-/** Downloads a drawing as `<name>.excalidraw`, its name made safe for a file name. */
-function downloadFile(name: string, text: string): void {
+/**
+ * Downloads a drawing as `<name>.excalidraw`, its name made safe for a file name, through the page's download link
+ * (index.html). Obsidian's community scanner lints this repository's web version as a plugin's code, and asks code
+ * that makes an element for Obsidian's createEl, which a page outside Obsidian doesn't have.
+ */
+function downloadFile(doc: Document, name: string, text: string): void {
+  const link = doc.querySelector<HTMLAnchorElement>('a#download');
+  if (!link) return;
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-  const link = document.createElement('a');
   link.href = url;
   link.download = `${name.replace(/[\\/:*?"<>|]/g, '-')}.excalidraw`;
   link.click();
@@ -99,13 +104,15 @@ class WebApp {
     private readonly container: HTMLElement,
     private readonly model: BoardsModel,
   ) {
+    // The page's document, as the editor's container has it (the scanner asks plugins for each window's document).
+    const doc = container.ownerDocument;
     this.dark.addEventListener('change', () => {
-      document.body.classList.toggle('theme-dark', this.dark.matches);
+      doc.body.classList.toggle('theme-dark', this.dark.matches);
       this.handle?.setTheme(this.theme());
     });
-    document.body.classList.toggle('theme-dark', this.dark.matches);
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') void this.model.flush();
+    doc.body.classList.toggle('theme-dark', this.dark.matches);
+    doc.addEventListener('visibilitychange', () => {
+      if (doc.visibilityState === 'hidden') void this.model.flush();
       else this.refresh();
     });
     window.addEventListener('focus', () => this.refresh());
@@ -165,8 +172,9 @@ class WebApp {
   private followName(): void {
     const name = this.model.open?.name;
     const title = name ? `${name} – Excaliboard` : 'Excaliboard';
-    if (document.title === title) return;
-    document.title = title;
+    const doc = this.container.ownerDocument;
+    if (doc.title === title) return;
+    doc.title = title;
     if (name) this.handle?.setName(name);
   }
 
@@ -241,7 +249,7 @@ class WebApp {
     download: (id) =>
       this.run(async () => {
         const file = await this.model.download(id);
-        if (file) downloadFile(file.name, file.text);
+        if (file) downloadFile(this.container.ownerDocument, file.name, file.text);
       }),
     importFiles: (files) =>
       this.run(async () => {
